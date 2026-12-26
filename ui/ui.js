@@ -10403,7 +10403,6 @@ any other hardware connected to IOs.`);
     $("unit").value = s.unit;
     $("startup").checked = s.startup;
     showAlert(s);
-    document.title = `Printer Screens ${s.version}`;
     $("ver").textContent = s.version;
     $("status").textContent = s.serverError ? "Screens can't connect right now." : `Running at ${s.addresses[0] || "no network"}:${s.port}. Keep this app open so your screens stay up to date.`;
     const rows = s.printers.map((p) => {

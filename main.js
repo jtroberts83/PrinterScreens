@@ -1,11 +1,18 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, protocol, Notification, shell, net } = require('electron');
 const fs = require('node:fs'); const path = require('node:path');
 const { Store, lanAddresses, bestAddress } = require('./lib/store');
 const { ScreenServer, pageSeconds } = require('./lib/server');
 const { Moonraker } = require('./lib/moonraker');
 const firewall = require('./lib/firewall');
 const wifi = require('./lib/wifi');
+const { MonitorHost } = require('./lib/monitor-host');
+
+// The window loads from app://ps/ (a secure origin of its own): the Print Monitor pages ask app://ps/api/monitor/...
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+
+// A separate data folder (and with it a separate single-copy lock), for testing a copy next to the one in use
+if (process.env.PS_USER_DATA) app.setPath('userData', process.env.PS_USER_DATA);
 
 // Only one copy may run. A newer or different version takes over from the one in the tray.
 const VERSION = app.getVersion(), runFile = () => path.join(app.getPath('userData'), 'running.json');
@@ -19,17 +26,17 @@ async function becomeTheOne() {
   dialog.showMessageBoxSync({ type: 'warning', title: `Printer Screens ${VERSION}`, message: 'An older copy of Printer Screens is still running.', detail: `Right-click its icon in the system tray (near the clock, maybe behind the ^ arrow) and choose Quit. Then open version ${VERSION} again.`, buttons: ['OK'] });
   return false;
 }
-let win, tray, store, server, serverError = null, quitting = false, choosePort = null, firewallOk = null;
+let win, tray, store, server, monitor, serverError = null, quitting = false, choosePort = null, firewallOk = null;
 const fwFile = (n) => path.join(__dirname, 'firmware', n), fwVersion = fs.readFileSync(fwFile('version.txt'), 'utf8').trim();
 const hidden = process.argv.includes('--hidden');
-const page = path.join(__dirname, 'ui', 'index.html');
+const page = 'app://ps/ui/index.html';
 
-function show() {
-  if (win) { win.show(); win.focus(); return; }
-  win = new BrowserWindow({ width: 1080, height: 800, minWidth: 820, minHeight: 600, backgroundColor: '#0b0f14', autoHideMenuBar: true, icon: path.join(__dirname, 'ui', 'icon.png'),
+function show(hash) {
+  if (win) { win.show(); win.focus(); if (hash !== undefined) win.webContents.send('monitor-focus', hash); return; }
+  win = new BrowserWindow({ width: 1440, height: 920, minWidth: 820, minHeight: 600, backgroundColor: '#0b0f14', autoHideMenuBar: true, icon: path.join(__dirname, 'ui', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
-  win.loadFile(page);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.loadURL(page + (hash ? `#/${hash}` : ''));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // Closing the window keeps the screens fed; Quit is in the tray menu
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
@@ -64,6 +71,35 @@ function shrink(jpeg) {
 
 ipcMain.on('pick-port', (_e, id) => { if (choosePort) { choosePort(String(id || '')); choosePort = null; } });
 
+const sendMonitor = (m) => { if (win && !win.isDestroyed()) win.webContents.send('monitor', m); };
+function logLine(...a) {
+  try {
+    const f = path.join(app.getPath('userData'), 'monitor.log');
+    try { if (fs.statSync(f).size > 2e6) fs.renameSync(f, f + '.old'); } catch { /* new log */ }
+    fs.appendFileSync(f, `[${new Date().toISOString()}] ${a.map((x) => (x instanceof Error ? x.message : String(x))).join(' ')}\n`);
+  } catch { /* not important */ }
+}
+// The tray: each printer's status, and the way back to the window
+let trayTimer = null;
+function trayMenu() {
+  if (!tray || trayTimer) return;
+  trayTimer = setTimeout(() => {
+    trayTimer = null; if (!tray) return;
+    const ps = monitor ? monitor.hub.state().printers : [];
+    const line = (p) => {
+      const pct = Math.round((p.progress || 0) * 100), t = p.time || {};
+      const left = t.left != null ? ` \u00b7 ${Math.floor(t.left / 3600)}:${String(Math.round((t.left % 3600) / 60)).padStart(2, '0')} left` : '';
+      return `${p.name}: ${{ printing: `printing ${pct}%${left}`, preparing: 'heating up', paused: `paused at ${pct}%`, cooling: 'done, bed cooling', ready: 'done, ready to remove', waiting: 'idle', idle: 'idle', error: 'error', cancelled: 'cancelled', offline: 'offline' }[p.stage] || p.stage}`;
+    };
+    tray.setToolTip(['Printer Screens', ...ps.slice(0, 5).map(line)].join('\n').slice(0, 127));
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open Printer Screens', click: () => show('') },
+      ...(ps.length ? [{ type: 'separator' }, ...ps.map((p) => ({ label: line(p), click: () => show(`p/${p.id}`) }))] : []),
+      { type: 'separator' }, { label: 'Screens', click: () => show('screens') },
+      { label: 'Quit (screens will stop updating)', click: () => { quitting = true; app.quit(); } }]));
+  }, 1000);
+}
+
 // Wraps every request from the window: errors come back as text the page can show
 const handle = (name, fn) => ipcMain.handle(name, async (_e, ...a) => { try { return { ok: true, value: await fn(...a) }; } catch (e) { return { ok: false, error: e.message }; } });
 
@@ -85,9 +121,9 @@ function registerIpc() {
   handle('wifi-networks', () => (process.env.PS_FAKE_WIFI ? JSON.parse(process.env.PS_FAKE_WIFI) : wifi.networks()));
   handle('move-port', () => startServer(true));
   handle('allow-firewall', async () => { await firewall.add(store.data.port); firewallOk = await firewall.check(store.data.port); });
-  handle('save-printer', async (p) => { const old = store.data.printers.find((x) => x.id === p.id); if (old && !p.apiKey) p.apiKey = old.apiKey; await Moonraker.test(p); const s = store.put(p); server.update(store.data); return { id: s.id }; });
-  handle('remove-printer', (id) => { const w = virtual.get(id); if (w) w.close(); store.remove(id); server.update(store.data); });
-  handle('set-unit', (u) => { store.data.unit = u === 'F' ? 'F' : 'C'; store.save(); });
+  handle('save-printer', async (p) => { const old = store.data.printers.find((x) => x.id === p.id); if (old && !p.apiKey) p.apiKey = old.apiKey; await Moonraker.test(p); const s = store.put(p); server.update(store.data); await monitor.reload(); server.update(store.data); return { id: s.id }; });
+  handle('remove-printer', async (id) => { const w = virtual.get(id); if (w) w.close(); store.remove(id); server.update(store.data); await monitor.reload(); });
+  handle('set-unit', (u) => { store.data.unit = u === 'F' ? 'F' : 'C'; store.save(); sendMonitor({ type: 'state' }); });
   handle('set-startup', (on) => { store.data.startup = !!on; store.save(); applyStartup(); });
   // The settings a screen needs. The Wi-Fi password is typed in the window and never stored on this computer.
   handle('screen-setup', (id) => {
@@ -97,12 +133,19 @@ function registerIpc() {
     const ip = bestAddress(p.host); if (!ip) throw new Error('This computer is not connected to a network.');
     return { url: `http://${ip}:${store.data.port}`, id: p.id, key: p.key };
   });
+  // the Print Monitor's own settings (cameras, alerts, final photo); printers themselves are added on the Screens tab
+  handle('mon-settings', () => monitor.view());
+  handle('mon-save', async (patch) => { const v = await monitor.save(patch); server.update(store.data); return v; });
+  handle('mon-detect', async (id) => { const v = await monitor.detect(id); server.update(store.data); return v; });
+  handle('mon-keepalive', (id) => monitor.keepalive(id));
+  handle('mon-test-alert', () => monitor.testAlert());
   handle('firmware', () => new Uint8Array(fs.readFileSync(path.join(__dirname, 'firmware', 'printer-screen-crowpanel5.bin'))));
 }
 
 // On by default, or screens would go dark after a restart. Set on every launch, because the program's
 // folder changes when a new version is unzipped somewhere else.
-function applyStartup() { if (app.isPackaged && process.platform !== 'linux') app.setLoginItemSettings({ openAtLogin: store.data.startup, args: ['--hidden'] }); }
+// A test copy (PS_USER_DATA) never touches Windows' start-up list, which belongs to the copy in use.
+function applyStartup() { if (app.isPackaged && process.platform !== 'linux' && !process.env.PS_USER_DATA) app.setLoginItemSettings({ openAtLogin: store.data.startup, args: ['--hidden'] }); }
 
 async function startServer(mayMove) {
   if (server.http) return;
@@ -115,9 +158,9 @@ async function startServer(mayMove) {
 }
 
 app.on('second-instance', (_e, _argv, _cwd, data) => { if (data && data.version && data.version !== VERSION) { quitting = true; app.quit(); } else show(); });
-app.on('before-quit', () => { quitting = true; if (server) server.close(); });
+app.on('before-quit', () => { quitting = true; if (server) server.close(); if (monitor) monitor.stop(); });
 app.on('window-all-closed', () => {});
-app.on('activate', show);
+app.on('activate', () => show());
 becomeTheOne().then(async (yes) => {
   if (!yes) { quitting = true; app.exit(0); return; }
   await app.whenReady();
@@ -126,12 +169,33 @@ becomeTheOne().then(async (yes) => {
   server = new ScreenServer(store.data); server.shrink = shrink;
   const ota = fs.readFileSync(fwFile('printer-screen-crowpanel5.ota.bin')); server.firmware = { data: ota, md5: require('node:crypto').createHash('md5').update(ota).digest('hex') };
   server.onSeen = () => { if (!store.data.screenSeen) { store.data.screenSeen = true; store.save(); } };
+  // the Print Monitor: watches every printer for the window, the final photos and the alerts, also from the tray
+  monitor = new MonitorHost({ store, dataDir: path.join(app.getPath('userData'), 'monitor'), fetchFn: (u, o) => net.fetch(u, o), log: logLine,
+    desktop: async (title, body, image) => {
+      if (!Notification.isSupported()) throw new Error('Windows notifications aren\u2019t available.');
+      const n = new Notification({ title, body, icon: image ? nativeImage.createFromPath(image).resize({ width: 256 }) : nativeImage.createFromPath(path.join(__dirname, 'ui', 'icon.png')) });
+      n.on('click', () => show()); n.show();
+    } });
+  monitor.hub.on('printer', (p) => { sendMonitor({ type: 'printer', printer: p }); trayMenu(); });
+  monitor.hub.on('notify', (item) => sendMonitor({ type: 'notify', item }));
+  monitor.hub.on('state', () => { sendMonitor({ type: 'state' }); trayMenu(); });
+  protocol.handle('app', async (req) => {
+    const u = new URL(req.url);
+    if (u.host !== 'ps') return new Response('Not found', { status: 404 });
+    if (u.pathname.startsWith('/api/monitor/')) return monitor.hub.handle(req);
+    const root = path.join(__dirname, 'ui'), file = path.normalize(path.join(__dirname, decodeURIComponent(u.pathname)));
+    if (!file.startsWith(root + path.sep)) return new Response('Not found', { status: 404 });
+    const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+    try { return new Response(await fs.promises.readFile(file), { headers: { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' } }); }
+    catch { return new Response('Not found', { status: 404 }); }
+  });
   registerIpc(); applyStartup();
+  monitor.reload().then(() => server.update(store.data));
   const starting = startServer(!store.data.screenSeen);
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'ui', 'icon.png')).resize({ width: 18, height: 18 }));
   tray.setToolTip('Printer Screens');
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Printer Screens', click: show }, { type: 'separator' }, { label: 'Quit (screens will stop updating)', click: () => { quitting = true; app.quit(); } }]));
-  tray.on('click', show);
+  trayMenu();
+  tray.on('click', () => show());
   if (!hidden) show();
   await starting;
 });

@@ -1,14 +1,17 @@
 {
   "name": "printer-screens",
   "productName": "Printer Screens",
-  "version": "0.2.2",
-  "description": "Sets up and feeds ESP32-S3 touchscreens that show 3D printer status. No Home Assistant needed.",
+  "version": "0.3.0",
+  "description": "Sets up and feeds ESP32-S3 touchscreens that show 3D printer status, and watches all your printers (Print Monitor). No Home Assistant needed.",
   "main": "main.js",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "start": "electron .",
     "build": "esbuild ui/ui.src.js --bundle --format=iife --outfile=ui/ui.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

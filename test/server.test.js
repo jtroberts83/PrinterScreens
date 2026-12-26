@@ -70,7 +70,7 @@ test('a busy port moves only when no screen depends on it', async () => {
   assert.equal((await fetch(`http://127.0.0.1:${got}/screen/x/state`)).status, 404); s.close(); other.close();
 });
 test('editing keeps the screen link and the saved API key', () => {
-  const { Store } = require('../lib/store'); const dir = require('node:fs').mkdtempSync('/tmp/ps-');
+  const { Store } = require('../lib/store'); const dir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'ps-'));
   const st = new Store(dir); const a = { ...st.put({ name: 'A', host: '192.168.1.87', apiKey: 'zz' }) }; const b = st.put({ id: a.id, name: 'A', host: '192.168.1.86', apiKey: '' });
   assert.equal(b.key, a.key); assert.equal(b.apiKey, 'zz'); assert.equal(b.host, '192.168.1.86'); assert.equal(st.data.printers.length, 1);
 });
@@ -97,4 +97,25 @@ test('settings still reach a screen that restarts and puts noise on the USB line
     writable: new WritableStream({ write(b) { const s = new TextDecoder().decode(b); if (errors < 2 || !running) return; const say = (x) => ctl.enqueue(new TextEncoder().encode(x)); if (s.includes('PSHELLO')) say('PSREADY\n'); if (s.startsWith('PSCFG ')) { got.push(JSON.parse(s.slice(6))); say('PSOK\n'); } } }),
   };
   await sendSettings(port, { ssid: 'Home', pass: 'secret12' }, { tick: 10 }); assert.equal(errors, 2); assert.deepEqual(got, [{ ssid: 'Home', pass: 'secret12' }]); assert.equal(isOpen, false);
+});
+
+// When the print finishes, as the screens show it
+test('finish: today, later this week, a week away, unknown', () => {
+  const { finish } = require('../lib/server');
+  const now = new Date(2026, 11, 23, 14, 0, 0).getTime();   // Wednesday 2:00 PM
+  assert.deepStrictEqual(finish(2.5 * 3600, now).day, 'Today');
+  assert.match(finish(2.5 * 3600, now).time, /^4:30 PM$/);
+  assert.strictEqual(finish(20 * 3600, now).day, 'Thursday');
+  assert.match(finish(8 * 86400, now).day, /^Thu, Dec 31$/);
+  assert.strictEqual(finish(null, now), null);
+  assert.strictEqual(finish(-1, now), null);
+  assert.ok(/^[\x20-\x7e]+$/.test(finish(3600, now).time), 'plain characters only (the screen fonts)');
+});
+test('screen state carries the finish time only while printing or paused', () => {
+  const { screenState } = require('../lib/server');
+  const p = { name: 'U1' };
+  const a = screenState(p, { state: 'printing', left: 3600, pct: 50 }, 'C');
+  assert.ok(a.ends.includes(' at ') && a.ends_day && a.ends_time);
+  const b = screenState(p, { state: 'complete', left: 0, pct: 100 }, 'C');
+  assert.deepStrictEqual([b.ends, b.ends_day, b.ends_time], ['', '--', '']);
 });

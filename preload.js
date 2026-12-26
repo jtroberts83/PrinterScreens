@@ -5,3 +5,12 @@ contextBridge.exposeInMainWorld('app', {
   setUnit: call('set-unit'), screenSetup: call('screen-setup'), firmware: call('firmware'), setStartup: call('set-startup'), movePort: call('move-port'), openVirtual: call('open-virtual'), setPages: call('set-pages'), updateScreen: call('update-screen'), wifiNetworks: call('wifi-networks'), allowFirewall: call('allow-firewall'),
   onPorts: (f) => ipcRenderer.on('ports', (_e, list) => f(list)), pickPort: (id) => ipcRenderer.send('pick-port', id),
 });
+// The Print Monitor tabs (ui/monitor/monitor.js, shared with AI 3D Print Advisor Studio, looks for `advisor`):
+// live printer updates, and the monitor's own settings. Answers come back as { ok, value } or { ok: false, error }.
+const ask = (name) => async (...a) => { const r = await ipcRenderer.invoke(name, ...a); if (!r.ok) throw new Error(r.error); return r.value; };
+contextBridge.exposeInMainWorld('advisor', {
+  onMonitor: (cb) => { const h = (_e, m) => cb(m); ipcRenderer.on('monitor', h); return () => ipcRenderer.removeListener('monitor', h); },
+  onMonitorFocus: (cb) => { const h = (_e, id) => cb(id); ipcRenderer.on('monitor-focus', h); return () => ipcRenderer.removeListener('monitor-focus', h); },
+  settings: ask('mon-settings'), saveSettings: ask('mon-save'), detectCamera: ask('mon-detect'), keepalive: ask('mon-keepalive'), testAlert: ask('mon-test-alert'),
+  printerScreens: true,
+});

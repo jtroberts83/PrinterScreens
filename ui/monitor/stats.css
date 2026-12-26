@@ -1,0 +1,26 @@
+/* Printer Screens: the Stats tab (stats.js), in the monitor's look (monitor.css) */
+.st { max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--gap, 14px); }
+.st-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.st-tile { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.st-tile .lv { font-size: 24px; font-weight: 800; line-height: 1.1; }
+.st-tile .ll { font-size: 13px; color: var(--muted); }
+.st-sec { padding: 16px 18px; }
+.st-sec h3 { margin: 0 0 10px; font-size: 17px; }
+.st-table-wrap { overflow-x: auto; }
+.st-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.st-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.st-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.st-table a { color: inherit; }
+.st-file { max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+.st-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+.st-res { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: rgba(148, 163, 184, .15); }
+.st-res.good { background: rgba(34, 197, 94, .18); color: #86efac; }
+.st-res.warn { background: rgba(245, 158, 11, .18); color: #fcd34d; }
+.st-res.bad { background: rgba(239, 68, 68, .18); color: #fca5a5; }
+.st-res.live { background: rgba(59, 130, 246, .2); color: #93c5fd; }
+.st-chart { width: 100%; height: 190px; display: block; }
+.st-chart text { fill: var(--muted); font-size: 11px; }
+.st-chart g:hover rect[fill="transparent"] { fill: rgba(148, 163, 184, .08); }
+.st-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.st-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.st .tabs { margin-bottom: 8px; }

@@ -1,22 +1,43 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Printer Screens</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
-<style>
-:root{color-scheme:dark;--bg:#0b0f14;--card:#151b23;--line:#2a3440;--txt:#e5eaf0;--dim:#9aa7b4;--blue:#3b82f6;--red:#ef4444;--green:#22c55e;--amber:#f59e0b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
-main{max-width:980px;margin:0 auto;padding:28px 24px 60px}h1{font-size:24px;margin:0}h2{font-size:18px;margin:0 0 4px}p{margin:4px 0 12px;color:var(--dim)}
-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap}
-.card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
-label{display:block;font-size:13px;color:var(--dim);flex:1 1 180px}input,select{display:block;width:100%;margin-top:4px;padding:10px 12px;font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:8px}
-button{font:inherit;font-weight:600;padding:10px 16px;border:0;border-radius:8px;background:#2a3440;color:var(--txt);cursor:pointer}button.go{background:#2563eb;color:#fff}button.bad{color:#fca5a5}button:disabled{opacity:.45;cursor:default}
-:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}.p{display:flex;gap:20px;justify-content:space-between;align-items:center;flex-wrap:wrap}.p+.p{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
-.acts{display:flex;gap:8px;flex-wrap:wrap}.msg{margin-top:12px;min-height:22px}.err{color:#fca5a5}.good{color:#86efac}.warn{color:#fcd34d}
-progress{width:100%;height:14px;margin-top:10px;accent-color:var(--blue)}.ports button{display:block;width:100%;text-align:left;margin-top:8px}[hidden]{display:none!important}ol{margin:8px 0 14px;padding-left:20px;color:var(--dim)}
-.link{background:none;padding:0;font-size:16px;text-align:left;text-decoration:underline;text-underline-offset:3px}#pages label{flex:0 1 135px}#pages input[type=number]{width:100%}#pages .check{margin-bottom:4px;color:var(--txt)}
-.check{display:flex;align-items:center;gap:8px;flex:none}.check input{width:auto;margin:0}
-</style></head><body><main>
-<header><div><h1>Printer Screens <small id="ver" style="font-size:14px;font-weight:400;color:var(--dim)"></small></h1><p id="status" style="margin:0"></p></div>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'">
+  <meta name="theme-color" content="#0b1120">
+  <title>Printer Screens</title>
+  <link rel="stylesheet" href="monitor/monitor.css">
+  <link rel="stylesheet" href="monitor/settings.css">
+  <link rel="stylesheet" href="monitor/stats.css">
+  <link rel="icon" href="icon.png">
+  <style>
+/* The Screens tab: Printer Screens' setup page (ui.js), kept as it was, scoped so the monitor's styles don't reach it */
+#screens{--bg:#0b0f14;--card:#151b23;--line:#2a3440;--txt:#e5eaf0;--dim:#9aa7b4;--blue:#3b82f6;--red:#ef4444;--green:#22c55e;--amber:#f59e0b;
+  max-width:980px;margin:0 auto;padding:22px 24px 60px;color:var(--txt);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+#screens *{box-sizing:border-box}#screens h1{font-size:24px;margin:0}#screens h2{font-size:18px;margin:0 0 4px}#screens p{margin:4px 0 12px;color:var(--dim)}
+#screens .ps-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+#screens .card{background:var(--card);border:0;border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:none}#screens .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+#screens label{display:block;font-size:13px;color:var(--dim);flex:1 1 180px}#screens input,#screens select{display:block;width:100%;margin-top:4px;padding:10px 12px;font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+#screens button{font:inherit;font-weight:600;padding:10px 16px;border:0;border-radius:8px;background:#2a3440;color:var(--txt);cursor:pointer}#screens button.go{background:#2563eb;color:#fff}#screens button.bad{color:#fca5a5}#screens button:disabled{opacity:.45;cursor:default}
+#screens :focus-visible{outline:2px solid #93c5fd;outline-offset:2px}#screens .p{display:flex;gap:20px;justify-content:space-between;align-items:center;flex-wrap:wrap}#screens .p+.p{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+#screens .acts{display:flex;gap:8px;flex-wrap:wrap}#screens .msg{margin-top:12px;min-height:22px}#screens .err{color:#fca5a5}#screens .good{color:#86efac}#screens .warn{color:#fcd34d}
+#screens progress{width:100%;height:14px;margin-top:10px;accent-color:var(--blue)}#screens .ports button{display:block;width:100%;text-align:left;margin-top:8px}#screens ol{margin:8px 0 14px;padding-left:20px;color:var(--dim)}
+#screens .link{background:none;padding:0;font-size:16px;text-align:left;text-decoration:underline;text-underline-offset:3px}#screens #pages label{flex:0 1 135px}#screens #pages input[type=number]{width:100%}#screens #pages .check{margin-bottom:4px;color:var(--txt)}
+#screens .check{display:flex;align-items:center;gap:8px;flex:none}#screens .check input{width:auto;margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/"><img src="icon.png" width="26" height="26" alt=""><span>Printer Screens</span></a>
+    <nav id="nav" class="nav" aria-label="Main"></nav>
+    <span id="conn" class="conn" title="Connected to the printers"></span>
+  </header>
+  <div id="offline" class="offline" role="alert" hidden></div>
+  <main id="app" class="app" tabindex="-1"></main>
+  <section id="screens" hidden>
+<div class="ps-head"><div><h1>Printer Screens <small id="ver" style="font-size:14px;font-weight:400;color:var(--dim)"></small></h1><p id="status" style="margin:0"></p></div>
 <div class="row"><label class="check"><input type="checkbox" id="startup">Start with this computer (keeps screens working after a restart)</label>
-<label style="flex:none">Temperatures<select id="unit"><option value="C">°C</option><option value="F">°F</option></select></label></div></header>
+<label style="flex:none">Temperatures<select id="unit"><option value="C">°C</option><option value="F">°F</option></select></label></div></div>
 
 <section class="card" id="alert" role="alert" style="border:1px solid var(--amber)" hidden><h2 id="alertTitle"></h2><p id="alertText"></p><div class="acts"><button class="go" id="alertBtn"></button></div><div class="msg" id="alertMsg" role="status"></div></section>
 <section class="card"><h2>Your printers</h2><div id="list"></div></section>
@@ -42,4 +63,14 @@ progress{width:100%;height:14px;margin-top:10px;accent-color:var(--blue)}.ports 
 <p class="warn" id="modelWarn">This version is only for 5" 800x480 ESP32-S3 screens with the CrowPanel 5.0 wiring. Installing replaces everything on the screen.</p>
 <div class="acts"><button class="go" id="install">Install</button><button type="button" id="wifiOnly">Only change Wi-Fi settings</button><button type="button" id="rescan">Refresh Wi-Fi list</button><button type="button" id="closeSetup">Close</button></div></form>
 <div class="ports" id="ports" hidden></div><progress id="bar" max="100" value="0" hidden></progress><div class="msg" id="setupMsg" role="status"></div></section>
-</main><script src="ui.js"></script></body></html>
+</section>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <dialog id="dlg" class="dlg"></dialog>
+  <script src="monitor/icons.js"></script>
+  <script src="monitor/derive.js"></script>
+  <script src="monitor/ps-settings.js"></script>
+  <script src="monitor/stats.js"></script>
+  <script src="monitor/monitor.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>

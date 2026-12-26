@@ -7,10 +7,11 @@ const txt = (p, i, x, y, f, o = {}) => add(p, 'div', x, y, { id: i, f, ...o }), 
   [['speed', 16, 350], ['layer', 181, 350], ['nozzle', 16, 392], ['fan', 181, 392], ['bed', 16, 434], ['chamber', 181, 434]].forEach(([k, x, y]) => add(p, 'div', x, y, { id: k, k: 'chip' }));
   txt(p, 'title', 356, 16, 28); txt(p, 'state', 356, 54, 24); txt(p, 'file', 356, 90, 16, { w: 428, c: '#9aa7b4', s: { textOverflow: 'ellipsis' } }); T.pbar = add(add(p, 'div', 356, 124, { w: 350, h: 14, k: 'bar' }), 'i', 0, 0); txt(p, 'pct', 722, 117, 20);
   txt(p, 0, 356, 156, 14, { t: 'TIME REMAINING', c: D }); txt(p, 'left', 356, 174, 48); txt(p, 0, 356, 244, 14, { t: 'ELAPSED', c: D }); txt(p, 'elapsed', 356, 262, 48);
+  txt(p, 0, 600, 156, 14, { t: 'FINISHES', c: D }); txt(p, 'ends_day', 600, 178, 28, { w: 184, s: { textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }); txt(p, 'ends_time', 600, 214, 28, { w: 184, s: { whiteSpace: 'nowrap' } });
   [['pause', 356, 'Pause', '#f59e0b'], ['resume', 506, 'Resume', '#22c55e'], ['cancel', 656, 'Cancel', '#ef4444']].forEach(([k, x, t, c]) => { add(p, 'button', x, 350, { w: 134, h: 114, id: k, t, c }).onclick = () => question(k); }); }
 { const p = pages[1]; add(p, 'img', 0, 0, { w: 480, h: 480, id: 'layers' }); const b = add(p, 'div', 480, 0, { w: 320, h: 480, s: { background: '#151b23' } }), t = (i, y, f, o) => txt(b, i, 6, y, f, { w: 308, k: 'cc', ...o });
   t('l_title', 22, 28); t(0, 90, 20, { t: 'TIME REMAINING', c: D }); t('l_left', 118, 48); t(0, 208, 20, { t: 'LAYER', c: D }); t('l_lay', 236, 48); t(0, 318, 20, { t: 'COMPLETE', c: D }); t('l_pct', 346, 48); T.lbar = add(add(b, 'div', 24, 426, { w: 272, h: 18, k: 'bar' }), 'i', 0, 0); }
-for (const n of [1, 2]) { const p = pages[n + 1], o = { background: 'rgba(0,0,0,.6)', padding: '8px', borderRadius: '8px' }; add(p, 'img', 0, 0, { w: 800, h: 480, id: 'cam' + n }); txt(p, 'c_title' + n, 12, 12, 20, { s: o }); const i = txt(p, 'c_info' + n, 0, 0, 34, { s: o }); Object.assign(i.style, { left: '', top: '', right: '12px', bottom: '12px', whiteSpace: 'pre' }); }
+for (const n of [1, 2]) { const p = pages[n + 1], o = { background: 'rgba(0,0,0,.6)', padding: '8px', borderRadius: '8px' }; add(p, 'img', 0, 0, { w: 800, h: 480, id: 'cam' + n }); txt(p, 'c_title' + n, 12, 12, 20, { s: o }); const i = txt(p, 'c_info' + n, 0, 0, 34, { s: o }); Object.assign(i.style, { left: '', top: '', right: '12px', bottom: '12px', whiteSpace: 'pre', textAlign: 'right' }); }
 { const p = pages[4], q = pages[5]; txt(p, 't_title', 16, 18, 28); txt(q, 's_title', 16, 18, 28); Object.assign(txt(q, 's_err', 0, 26, 16, { c: D }).style, { left: '', right: '16px' });
   [['jobs', 'JOBS'], ['fil', 'FILAMENT USED'], ['time', 'PRINT TIME']].forEach(([k, t], i) => { const b = add(q, 'div', 16 + i * 260, 66, { w: 248, h: 84, k: 'c' }); txt(b, 0, 14, 8, 14, { t, c: D }); txt(b, 's_' + k, 14, 34, 28); });
   for (let i = 0; i < 4; i++) { const x = 16 + i * 195, b = add(p, 'div', x, 66, { w: 183, h: 398, k: 'c', id: 'tc' + i }), h = add(q, 'div', x, 162, { w: 183, h: 302, k: 'c', id: 'hc' + i });
@@ -37,7 +38,7 @@ function nav() { document.getElementById('nav').replaceChildren(...seq.map(([p])
 async function poll() {
   const r = await window.screen_.state(id).catch(() => null); if (r && r.ok) { st = r.value; at = Date.now(); } else return; const d = st.detail;
   document.title = `${st.title} - virtual screen`; for (const k of ['title', 'l_title', 'c_title1', 'c_title2']) set(k, st.title); set('t_title', st.title + '  TOOLHEADS'); set('s_title', st.title + '  STATS');
-  set('state', st.state_text); T.state.style.color = { printing: '#3b82f6', complete: '#22c55e', error: '#ef4444', offline: '#ef4444', paused: '#f59e0b' }[st.state] || D; set('file', st.file);
+  set('state', st.state_text); T.state.style.color = { printing: '#3b82f6', complete: '#22c55e', error: '#ef4444', offline: '#ef4444', paused: '#f59e0b' }[st.state] || D; set('file', st.file); set('ends_day', st.ends_day || '--'); set('ends_time', st.ends_time || '');
   for (const k of ['speed', 'layer', 'nozzle', 'fan', 'bed', 'chamber']) set(k, st[k].replace('  ', '\u00a0\u00a0')); set('pct', st.pct + '%'); set('l_pct', st.pct + '%'); set('l_lay', st.lay); T.pbar.style.width = T.lbar.style.width = st.pct + '%'; T.pbar.style.height = T.lbar.style.height = '100%';
   T.pause.disabled = !st.can_pause; T.resume.disabled = !st.can_resume; T.cancel.disabled = !st.can_cancel;
   set('s_jobs', d.jobs); set('s_fil', d.fil); set('s_time', d.time); set('s_err', d.err);
@@ -48,7 +49,7 @@ async function poll() {
 setInterval(poll, 2000); poll();
 setInterval(() => {
   const gone = !st || Date.now() - at > 10000; lost.style.display = gone ? '' : 'none'; if (gone) return;
-  const add_ = st.state === 'printing' ? Math.floor((Date.now() - at) / 1000) : 0, l = clock(st.left < 0 ? -1 : Math.max(0, st.left - add_)); set('left', l); set('l_left', l); set('elapsed', clock(st.elapsed < 0 ? -1 : st.elapsed + add_)); set('c_info1', `${st.pct}%   ${l} left`); set('c_info2', `${st.pct}%   ${l} left`);
+  const add_ = st.state === 'printing' ? Math.floor((Date.now() - at) / 1000) : 0, l = clock(st.left < 0 ? -1 : Math.max(0, st.left - add_)); set('left', l); set('l_left', l); set('elapsed', clock(st.elapsed < 0 ? -1 : st.elapsed + add_)); const info = `${st.pct}%   ${l} left${st.ends ? `\nEnds ${st.ends}` : ''}`; set('c_info1', info); set('c_info2', info);
   if (!ask && seq.length > 1 && Date.now() - since >= seq[pos % seq.length][1] * 1000) go(next());
 }, 500);
 setInterval(() => { if ((cur === 2 || cur === 3) && !moving) picture(...IMG[cur]); }, 1500);

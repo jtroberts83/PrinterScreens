@@ -7,12 +7,13 @@
 # The screen answers PSOK and restarts, or PSERR <reason>. PSHELLO answers PSREADY.
 #
 # The screen then asks the app for everything:
-#   GET  <url>/screen/<id>/state       numbers and text, every 2 s
+#   GET  <url>/screen/<id>/state       numbers and text, every 2 s (ends_day / ends_time / ends: when the print finishes,
+#                                      worked out by the app, e.g. "Today" "4:35 PM"; the screen has no clock of its own)
 #   GET  <url>/screen/<id>/thumb.png   picture of the current print
 #   POST <url>/screen/<id>/action/...  pause / resume / cancel (after a confirmation)
 
 substitutions:
-  fw_version: "0.2.2"
+  fw_version: "0.2.3"
 
 esphome:
   name: printer-screen
@@ -172,6 +173,9 @@ globals:
   - id: elapsed_base
     type: int
     initial_value: "-1"
+  - id: ends_txt             # "Today at 4:35 PM" from the app, for the camera pages ("" = unknown)
+    type: std::string
+    initial_value: '""'
   - id: stamp                # millis() of the last good update
     type: uint32_t
     initial_value: "0"
@@ -472,6 +476,8 @@ interval:
                         char b[8]; snprintf(b, sizeof(b), "%d%%", pct); text(id(pct_lbl), b); text(id(l_pct), b);
                         id(left_base) = r["left"] | -1;
                         id(elapsed_base) = r["elapsed"] | -1;
+                        text(id(ends_day_lbl), r["ends_day"] | "--"); text(id(ends_time_lbl), r["ends_time"] | "");
+                        id(ends_txt) = r["ends"] | "";
                         id(ticking) = strcmp(st, "printing") == 0;
                         lv_color_t c = lv_color_hex(0x8B98A5);
                         if (strcmp(st, "printing") == 0) c = lv_color_hex(0x3B82F6);
@@ -524,7 +530,9 @@ interval:
           };
           clock(id(left_lbl), id(left_base) < 0 ? -1 : std::max(0, id(left_base) - add));
           lv_label_set_text(id(l_time), lv_label_get_text(id(left_lbl)));
-          char o[40]; snprintf(o, sizeof(o), "%s   %s left", lv_label_get_text(id(pct_lbl)), lv_label_get_text(id(left_lbl)));
+          char o[96];
+          if (id(ends_txt).empty()) snprintf(o, sizeof(o), "%s   %s left", lv_label_get_text(id(pct_lbl)), lv_label_get_text(id(left_lbl)));
+          else snprintf(o, sizeof(o), "%s   %s left\nEnds %s", lv_label_get_text(id(pct_lbl)), lv_label_get_text(id(left_lbl)), id(ends_txt).c_str());
           lv_label_set_text(id(c1_info), o); lv_label_set_text(id(c2_info), o);
           clock(id(elapsed_lbl), id(elapsed_base) < 0 ? -1 : id(elapsed_base) + add);
 
@@ -795,6 +803,32 @@ lvgl:
             y: 262
             text: "--:--:--"
             text_font: montserrat_48
+            text_color: 0xFFFFFF
+        - label:
+            x: 600
+            y: 156
+            text: "FINISHES"
+            text_font: montserrat_14
+            text_color: 0x8B98A5
+        - label:
+            id: ends_day_lbl
+            x: 600
+            y: 178
+            width: 184
+            height: 34
+            long_mode: DOT
+            text: "--"
+            text_font: montserrat_28
+            text_color: 0xFFFFFF
+        - label:
+            id: ends_time_lbl
+            x: 600
+            y: 214
+            width: 184
+            height: 34
+            long_mode: DOT
+            text: ""
+            text_font: montserrat_28
             text_color: 0xFFFFFF
         - button:
             id: btn_pause
@@ -1068,6 +1102,7 @@ lvgl:
         - label:
             id: c1_info
             align: BOTTOM_RIGHT
+            text_align: RIGHT
             x: -12
             y: -12
             text: ""
@@ -1109,6 +1144,7 @@ lvgl:
         - label:
             id: c2_info
             align: BOTTOM_RIGHT
+            text_align: RIGHT
             x: -12
             y: -12
             text: ""
