@@ -8,8 +8,19 @@ let target = null, busy = false;
 
 const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
 let drawn = '';
+let boards = [];
+function showBoards(list) {
+  if (!list || JSON.stringify(list) === JSON.stringify(boards)) return; boards = list; const sel = $('board'), was = sel.value || localStorage.getItem('board') || '';
+  sel.replaceChildren(...boards.map((b) => { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name + (b.tested ? '' : ' (untested)'); return o; }));
+  if (boards.some((b) => b.id === was)) sel.value = was; boardNote();
+}
+function boardNote() {
+  const b = boards.find((x) => x.id === $('board').value); if (!b) return; localStorage.setItem('board', b.id);
+  $('modelWarn').textContent = `Installing replaces everything on the screen.${b.port ? ` Plug the USB cable into ${b.port}.` : ''}${b.tested ? '' : " This screen type hasn't been tried on a real screen yet: if the picture or touch is wrong, tell the author."}`;
+}
 async function refresh() {
   let s; try { s = await ask(window.app.state()); } catch { return; }
+  showBoards(s.boards);
   $('unit').value = s.unit; $('startup').checked = s.startup;
   showAlert(s);
   $('ver').textContent = s.version;
@@ -99,7 +110,7 @@ function pickWifi(focus) {
 }
 function showPass(on) { $('pass').type = on ? 'text' : 'password'; $('showPass').textContent = on ? 'Hide' : 'Show'; $('showPass').setAttribute('aria-pressed', String(on)); }
 $('showPass').onclick = () => { showPass($('pass').type === 'password'); $('pass').focus(); };
-$('ssidPick').onchange = () => pickWifi(true); $('rescan').onclick = loadWifi;
+$('board').onchange = boardNote; $('ssidPick').onchange = () => pickWifi(true); $('rescan').onclick = loadWifi;
 
 async function run(flash) {
   if (busy) return; const m = $('setupMsg'), bar = $('bar'), id = target;
@@ -112,12 +123,13 @@ async function run(flash) {
     say(m, "Choose the screen's USB port.");
     let port; try { port = await navigator.serial.requestPort(); } catch { throw new Error('No port chosen. Nothing was changed.'); }
     if (flash) {
-      const data = await ask(window.app.firmware()); const transport = new Transport(port, false);
+      const board = boards.find((x) => x.id === $('board').value); if (!board) throw new Error('Choose the screen type first.');
+      const data = await ask(window.app.firmware(board.id)); const transport = new Transport(port, false);
       try {
         say(m, 'Connecting to the screen...');
         const loader = new ESPLoader({ transport, baudrate: 460800, terminal: { clean() {}, writeLine() {}, write() {} } });
         let chip; try { chip = await loader.main(); } catch { throw new Error('Could not start the installer on that port. Hold the BOOT button on the screen while you click Install, and close any other program using the port.'); }
-        if (!/ESP32-S3/i.test(chip)) throw new Error(`That device is a ${chip}, not an ESP32-S3 screen. Nothing was changed.`);
+        if (!String(chip).toUpperCase().includes(board.chip)) throw new Error(`That device is a ${chip}, but the ${board.name} has an ${board.chip}. Check the screen type. Nothing was changed.`);
         bar.hidden = false; bar.value = 0; say(m, "Installing. Don't unplug the screen.");
         await loader.writeFlash({ fileArray: [{ data, address: 0 }], flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: false, compress: true, reportProgress: (_i, w, t) => { bar.value = (w / t) * 100; } });
         await loader.after('hard_reset');      // only releases the line; the real restart is in sendSettings

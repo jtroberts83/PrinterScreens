@@ -1,0 +1,1854 @@
+# Printer Screens - firmware for the Waveshare ESP32-S3-Touch-LCD-7 (800x480).
+# MADE BY make-boards.py FROM printer-screen.yaml: edit that file, then run the script.
+# One build works for everybody: Wi-Fi and server settings
+# are sent over USB by the Printer Screens app and stored on the screen.
+#
+# USB settings line (115200 baud, ends with a newline):
+#   PSCFG {"ssid":"..","pass":"..","url":"http://192.168.1.50:8765","id":"1","key":".."}
+# The screen answers PSOK and restarts, or PSERR <reason>. PSHELLO answers PSREADY.
+#
+# The screen then asks the app for everything:
+#   GET  <url>/screen/<id>/state       numbers and text, every 2 s (ends_day / ends_time / ends: when the print finishes,
+#                                      worked out by the app, e.g. "Today" "4:35 PM"; the screen has no clock of its own)
+#   GET  <url>/screen/<id>/thumb.png   picture of the current print
+#   POST <url>/screen/<id>/action/...  pause / resume / cancel (after a confirmation)
+
+substitutions:
+  fw_version: "0.2.3"
+
+esphome:
+  name: printer-screen
+  name_add_mac_suffix: true
+  build_path: build/ws-s3-7
+  project:
+    name: jtroberts83.printer-screens
+    version: ${fw_version}
+  # ESPHome ties its own saved Wi-Fi to one firmware build, so an update would forget it.
+  # The screen keeps the details itself and hands them over before Wi-Fi starts.
+  on_boot:
+    priority: 300
+    then:
+      - lambda: |-
+          if (id(cfg_ssid).empty()) return;
+          wifi::WiFiAP ap;
+          ap.set_ssid(id(cfg_ssid).c_str());
+          ap.set_password(id(cfg_pass).c_str());
+          id(net).set_sta(ap);
+  platformio_options:
+    board_build.esp-idf.memory_type: qio_opi
+    board_build.flash_mode: dio
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
+      CONFIG_SPIRAM_RODATA: "y"
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  baud_rate: 0               # the USB port is used for the settings line instead of logs
+
+uart:
+  id: usb
+  tx_pin: GPIO43
+  rx_pin: GPIO44
+  baud_rate: 115200
+  rx_buffer_size: 1024
+
+wifi:
+  id: net
+  reboot_timeout: 0s
+  # ESPHome needs a network here to build. This one doesn't exist; setup replaces it.
+  ssid: printer-screen-not-set-up
+  password: 7c1f0b9e4d2a6835
+  power_save_mode: none
+
+# Updates over Wi-Fi: the screen downloads new firmware from the app when the app offers it
+ota:
+  - platform: http_request
+
+http_request:
+  timeout: 4s
+  watchdog_timeout: 15s
+  buffer_size_rx: 4096
+# -------------------------------------------------------------------- display
+# Waveshare ESP32-S3-Touch-LCD (ESP32-S3-TOUCH-LCD-7-800X480, preset built into ESPHome). The backlight, LCD reset and
+# touch reset are on the CH422G expander; the preset switches the backlight on.
+i2c:
+  sda: GPIO8
+  scl: GPIO9
+  scan: true
+
+ch422g:
+  - id: io_ex
+
+display:
+  - platform: mipi_rgb
+    id: main_display
+    model: ESP32-S3-TOUCH-LCD-7-800X480
+    update_interval: never
+    auto_clear_enabled: false
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    update_interval: 16ms
+    interrupt_pin: GPIO4
+    reset_pin:
+      ch422g: io_ex
+      number: 1
+
+
+globals:
+  - id: cfg_url
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 96
+  - id: cfg_id
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 16
+  - id: cfg_key
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 64
+  - id: cfg_ssid
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 33
+  - id: cfg_pass
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 65
+  - id: usb_line
+    type: std::string
+  - id: left_base            # seconds remaining at the last update (-1 = unknown)
+    type: int
+    initial_value: "-1"
+  - id: elapsed_base
+    type: int
+    initial_value: "-1"
+  - id: ends_txt             # "Today at 4:35 PM" from the app, for the camera pages ("" = unknown)
+    type: std::string
+    initial_value: '""'
+  - id: stamp                # millis() of the last good update
+    type: uint32_t
+    initial_value: "0"
+  - id: ticking              # true while printing: count locally between updates
+    type: bool
+    initial_value: "false"
+  - id: job                  # changes when the picture should be fetched again
+    type: std::string
+    initial_value: '""'
+  - id: job_changed
+    type: bool
+    initial_value: "false"
+  # Pages: 0 home, 1 layers, 2 camera 1, 3 camera 2, 4 toolheads, 5 stats
+  - id: seq                  # rotation from the app: page and seconds
+    type: std::vector<std::pair<int, int>>
+  - id: seq_text
+    type: std::string
+  - id: seq_pos
+    type: int
+    initial_value: "0"
+  - id: cur                  # page on the screen now
+    type: int
+    initial_value: "0"
+  - id: since                # millis() when it appeared
+    type: uint32_t
+    initial_value: "0"
+  - id: fetching             # the next page's picture has been requested
+    type: bool
+    initial_value: "false"
+  - id: pic_ready
+    type: bool
+    initial_value: "false"
+  - id: cam_busy             # a camera picture is downloading
+    type: bool
+    initial_value: "false"
+  - id: cam_at
+    type: uint32_t
+    initial_value: "0"
+  - id: fw_md5
+    type: std::string
+  - id: updating
+    type: bool
+    initial_value: "false"
+  - id: pending              # action waiting for "Yes": 1 pause, 2 resume, 3 cancel
+    type: int
+    initial_value: "0"
+
+online_image:
+  - id: thumb
+    url: "http://127.0.0.1/unset"      # replaced before the first download
+    request_headers:
+      X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
+    format: PNG
+    type: RGB565
+    resize: 300x300
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update:
+          id: thumb_img
+          src: thumb
+      - lvgl.widget.show: thumb_img
+    on_error:
+      - lvgl.widget.hide: thumb_img
+
+  - id: layers_pic
+    url: "http://127.0.0.1/unset"
+    request_headers:
+      X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
+    format: PNG
+    type: RGB565
+    resize: 480x480
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update:
+          id: layers_img
+          src: layers_pic
+      - lambda: 'id(pic_ready) = true;'
+  - id: cam1_pic
+    url: "http://127.0.0.1/unset"
+    request_headers:
+      X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
+    format: JPEG
+    type: RGB565
+    resize: 800x480
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update:
+          id: cam1_img
+          src: cam1_pic
+      - lambda: |-
+          id(cam_busy) = false; id(cam_at) = millis();
+          if (id(cur) != 2) id(pic_ready) = true;
+    on_error:
+      - lambda: 'id(cam_busy) = false; id(cam_at) = millis() + 2000;'
+  - id: cam2_pic
+    url: "http://127.0.0.1/unset"
+    request_headers:
+      X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
+    format: JPEG
+    type: RGB565
+    resize: 800x480
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update:
+          id: cam2_img
+          src: cam2_pic
+      - lambda: |-
+          id(cam_busy) = false; id(cam_at) = millis();
+          if (id(cur) != 3) id(pic_ready) = true;
+    on_error:
+      - lambda: 'id(cam_busy) = false; id(cam_at) = millis() + 2000;'
+
+script:
+  - id: show_page
+    parameters:
+      page: int
+    then:
+      - lambda: |-
+          id(cur) = page; id(since) = millis(); id(fetching) = false;
+      - if:
+          condition:
+            lambda: 'return page == 0;'
+          then:
+            - lvgl.page.show: main_page
+      - if:
+          condition:
+            lambda: 'return page == 1;'
+          then:
+            - lvgl.page.show: layers_page
+      - if:
+          condition:
+            lambda: 'return page == 2;'
+          then:
+            - lvgl.page.show: cam1_page
+      - if:
+          condition:
+            lambda: 'return page == 3;'
+          then:
+            - lvgl.page.show: cam2_page
+      - if:
+          condition:
+            lambda: 'return page == 4;'
+          then:
+            - lvgl.page.show: tools_page
+      - if:
+          condition:
+            lambda: 'return page == 5;'
+          then:
+            - lvgl.page.show: stats_page
+  # Tapping any other page comes back here
+  - id: go_home
+    then:
+      - lambda: 'id(seq_pos) = 0;'
+      - script.execute:
+          id: show_page
+          page: 0
+  - id: update_firmware
+    mode: single
+    then:
+      - lambda: 'id(updating) = true;'
+      - delay: 1500ms
+      - ota.http_request.flash:
+          url: !lambda 'return id(cfg_url) + "/screen/" + id(cfg_id) + "/fw/" + id(cfg_key) + ".bin";'
+          md5: !lambda 'return id(fw_md5);'
+      - lambda: 'id(updating) = false;'      # only reached if it failed; success restarts
+  # Give the settings time to be written, then restart with them
+  - id: cfg_save
+    mode: restart
+    then:
+      - delay: 1500ms
+      - lambda: 'global_preferences->sync();'
+      - lambda: 'id(usb).write_str("PSOK\n");'
+      - delay: 500ms
+      - lambda: 'App.safe_reboot();'
+  # One question box for all three buttons
+  - id: ask
+    parameters:
+      what: int
+    then:
+      - lambda: 'id(pending) = what;'
+      - lvgl.label.update:
+          id: ask_lbl
+          text: !lambda |-
+            if (what == 1) return std::string("Pause this print?");
+            if (what == 2) return std::string("Resume this print?");
+            return std::string("Cancel this print?\nThis can't be undone.");
+      - lvgl.widget.show: ask_box
+      - script.execute: ask_timeout
+  # Nobody answered: close the question without doing anything
+  - id: ask_timeout
+    mode: restart
+    then:
+      - delay: 10s
+      - script.execute: ask_close
+  - id: ask_close
+    then:
+      - lambda: 'id(pending) = 0;'
+      - lvgl.widget.hide: ask_box
+
+  - id: send_action
+    then:
+      - http_request.post:
+          url: !lambda |-
+            const char *a = id(pending) == 1 ? "pause" : id(pending) == 2 ? "resume" : "cancel";
+            return id(cfg_url) + "/screen/" + id(cfg_id) + "/action/" + a;
+          request_headers:
+            X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
+          on_response:
+            - if:
+                condition:
+                  lambda: 'return response->status_code == 200;'
+                then:
+                  - logger.log: "Action accepted"
+                else:
+                  - logger.log: "Action refused"
+      - script.stop: ask_timeout
+      - script.execute: ask_close
+
+interval:
+  # Settings over USB
+  - interval: 20ms
+    then:
+      - lambda: |-
+          uint8_t c;
+          while (id(usb).available() > 0 && id(usb).read_byte(&c)) {
+            if (c == '\r') continue;
+            if (c != '\n') {
+              if (id(usb_line).size() < 600) id(usb_line) += (char) c;
+              continue;
+            }
+            std::string line = id(usb_line);
+            id(usb_line).clear();
+            if (line == "PSHELLO") { id(usb).write_str("PSREADY\n"); continue; }
+            if (line.rfind("PSCFG ", 0) != 0) continue;
+            std::string ssid, pass, url, sid, key;
+            bool ok = json::parse_json(line.substr(6), [&](JsonObject r) -> bool {
+              ssid = r["ssid"] | ""; pass = r["pass"] | ""; url = r["url"] | ""; sid = r["id"] | ""; key = r["key"] | "";
+              return true;
+            });
+            if (!ok) { id(usb).write_str("PSERR bad settings line\n"); continue; }
+            if (ssid.empty() || ssid.size() > 32 || pass.size() > 64) { id(usb).write_str("PSERR wifi name or password\n"); continue; }
+            if (url.rfind("http://", 0) != 0 || url.size() > 90 || sid.empty() || sid.size() > 15 || key.size() > 60) { id(usb).write_str("PSERR server settings\n"); continue; }
+            id(cfg_url) = url; id(cfg_id) = sid; id(cfg_key) = key;
+            id(cfg_ssid) = ssid; id(cfg_pass) = pass;
+            id(cfg_save).execute();
+          }
+  - interval: 2s
+    then:
+      - if:
+          condition:
+            and:
+              - wifi.connected:
+              - lambda: 'return !id(cfg_url).empty();'
+          then:
+            - http_request.get:
+                url: !lambda 'return id(cfg_url) + "/screen/" + id(cfg_id) + "/state";'
+                request_headers:
+                  X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
+                  X-Screen-Version: ${fw_version}
+                  X-Screen-Model: ws-s3-7
+                capture_response: true
+                max_response_buffer_size: 3kB
+                on_response:
+                  - lambda: |-
+                      if (response->status_code != 200) return;
+                      json::parse_json(body, [](JsonObject r) -> bool {
+                        id(stamp) = millis() | 1;
+                        auto text = [](lv_obj_t *l, const char *t) { if (strcmp(lv_label_get_text(l), t) != 0) lv_label_set_text(l, t); };
+                        const char *st = r["state"] | "offline";
+                        text(id(title_lbl), r["title"] | "PRINTER");
+                        text(id(state_lbl), r["state_text"] | "--");
+                        text(id(file_lbl), r["file"] | "");
+                        text(id(chip_speed), r["speed"] | "Speed  --");
+                        text(id(chip_layer), r["layer"] | "Layer  --");
+                        text(id(chip_nozzle), r["nozzle"] | "Nozzle  --");
+                        text(id(chip_fan), r["fan"] | "Fan  --");
+                        text(id(chip_bed), r["bed"] | "Bed  --");
+                        text(id(chip_chamber), r["chamber"] | "Chamber  --");
+                        text(id(l_title), r["title"] | "PRINTER"); text(id(c1_title), r["title"] | "PRINTER"); text(id(c2_title), r["title"] | "PRINTER");
+                        text(id(l_count), r["lay"] | "-- / --");
+                        char tb[48]; snprintf(tb, sizeof(tb), "%s  TOOLHEADS", r["title"] | "PRINTER"); text(id(t_title), tb);
+                        snprintf(tb, sizeof(tb), "%s  STATS", r["title"] | "PRINTER"); text(id(s_title), tb);
+                        std::string q = r["seq"] | "";
+                        if (q != id(seq_text)) {
+                          id(seq_text) = q; id(seq).clear();
+                          const char *c = q.c_str(); int pg, sec, used;
+                          while (sscanf(c, "%d:%d%n", &pg, &sec, &used) == 2) {
+                            if (pg >= 0 && pg <= 5 && sec >= 5) id(seq).push_back({pg, sec});
+                            c += used; if (*c != ',') break; c++;
+                          }
+                          id(seq_pos) = 0;
+                          for (size_t i = 0; i < id(seq).size(); i++) if (id(seq)[i].first == id(cur)) id(seq_pos) = i;
+                          id(fetching) = false;
+                        }
+                        std::string fw = r["fw"] | "";
+                        if (fw.size() == 32 && !id(updating)) { id(fw_md5) = fw; id(update_firmware).execute(); }
+                        int pct = r["pct"] | 0;
+                        lv_bar_set_value(id(prog_bar), pct, LV_ANIM_OFF); lv_bar_set_value(id(l_bar), pct, LV_ANIM_OFF);
+                        char b[8]; snprintf(b, sizeof(b), "%d%%", pct); text(id(pct_lbl), b); text(id(l_pct), b);
+                        id(left_base) = r["left"] | -1;
+                        id(elapsed_base) = r["elapsed"] | -1;
+                        text(id(ends_day_lbl), r["ends_day"] | "--"); text(id(ends_time_lbl), r["ends_time"] | "");
+                        id(ends_txt) = r["ends"] | "";
+                        id(ticking) = strcmp(st, "printing") == 0;
+                        lv_color_t c = lv_color_hex(0x8B98A5);
+                        if (strcmp(st, "printing") == 0) c = lv_color_hex(0x3B82F6);
+                        else if (strcmp(st, "complete") == 0) c = lv_color_hex(0x22C55E);
+                        else if (strcmp(st, "error") == 0 || strcmp(st, "offline") == 0) c = lv_color_hex(0xEF4444);
+                        else if (strcmp(st, "paused") == 0) c = lv_color_hex(0xF59E0B);
+                        lv_obj_set_style_text_color(id(state_lbl), c, 0);
+                        auto en = [](lv_obj_t *btn, lv_obj_t *lbl, bool on) {
+                          if (on) lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE); else lv_obj_remove_flag(btn, LV_OBJ_FLAG_CLICKABLE);
+                          lv_obj_set_style_text_opa(lbl, on ? LV_OPA_COVER : LV_OPA_30, 0);
+                        };
+                        en(id(btn_pause), id(pause_lbl), r["can_pause"] | false);
+                        en(id(btn_resume), id(resume_lbl), r["can_resume"] | false);
+                        en(id(btn_cancel), id(cancel_lbl), r["can_cancel"] | false);
+                        const char *j = r["job"] | "";
+                        if (id(job) != j) { id(job) = j; id(job_changed) = true; }
+                        return true;
+                      });
+                  - if:
+                      condition:
+                        lambda: 'return id(job_changed);'
+                      then:
+                        - lambda: 'id(job_changed) = false;'
+                        - lambda: 'id(thumb).set_url(id(cfg_url) + "/screen/" + id(cfg_id) + "/thumb.png");'
+                        - component.update: thumb
+  # Clocks tick every second between updates; warn when the computer stops answering
+  - interval: 1s
+    then:
+      - lambda: |-
+          bool lost = id(stamp) == 0 || millis() - id(stamp) > 10000 || id(updating);
+          if (lost) {
+            if (id(cur) != 0) id(go_home).execute();
+            const char *msg = id(updating) ? "Updating...\n\nDon't unplug the screen" : id(cfg_url).empty()
+                ? "Not set up yet\n\nPlug this screen into your computer\nand open Printer Screens"
+                : !id(net).is_connected() ? "Connecting to Wi-Fi...\n\nIf this stays here, run setup again\nand check the Wi-Fi name and password"
+                : "Waiting for computer\n\nCheck that Printer Screens is running";
+            if (strcmp(lv_label_get_text(id(lost_lbl)), msg) != 0) lv_label_set_text(id(lost_lbl), msg);
+            lv_obj_remove_flag(id(lost_box), LV_OBJ_FLAG_HIDDEN);
+            if (id(pending) != 0) id(ask_close).execute();
+            id(since) = millis();
+          } else {
+            lv_obj_add_flag(id(lost_box), LV_OBJ_FLAG_HIDDEN);
+          }
+          int add = (id(ticking) && !lost) ? (millis() - id(stamp)) / 1000 : 0;
+          auto clock = [](lv_obj_t *l, int s) {
+            char b[16];
+            if (s < 0) strcpy(b, "--:--:--");
+            else snprintf(b, sizeof(b), "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60);
+            lv_label_set_text(l, b);
+          };
+          clock(id(left_lbl), id(left_base) < 0 ? -1 : std::max(0, id(left_base) - add));
+          lv_label_set_text(id(l_time), lv_label_get_text(id(left_lbl)));
+          char o[96];
+          if (id(ends_txt).empty()) snprintf(o, sizeof(o), "%s   %s left", lv_label_get_text(id(pct_lbl)), lv_label_get_text(id(left_lbl)));
+          else snprintf(o, sizeof(o), "%s   %s left\nEnds %s", lv_label_get_text(id(pct_lbl)), lv_label_get_text(id(left_lbl)), id(ends_txt).c_str());
+          lv_label_set_text(id(c1_info), o); lv_label_set_text(id(c2_info), o);
+          clock(id(elapsed_lbl), id(elapsed_base) < 0 ? -1 : id(elapsed_base) + add);
+
+  # Rotation. Pictures are fetched 3 s ahead; a page whose picture fails is skipped.
+  - interval: 250ms
+    then:
+      - lambda: |-
+          auto &q = id(seq);
+          uint32_t now = millis();
+          if (id(pending) != 0) { id(since) = now; return; }        // never move while asking
+          if (id(cur) != 0 && q.size() < 2) { id(go_home).execute(); return; }
+          std::string base = id(cfg_url) + "/screen/" + id(cfg_id);
+          auto camera = [&](int page) {
+            if (id(cam_busy)) return false;
+            id(cam_busy) = true;
+            if (page == 2) { id(cam1_pic).set_url(base + "/cam1.jpg"); id(cam1_pic).update(); }
+            else { id(cam2_pic).set_url(base + "/cam2.jpg"); id(cam2_pic).update(); }
+            return true;
+          };
+          if (q.size() < 2) return;
+          if (id(seq_pos) >= (int) q.size()) id(seq_pos) = 0;
+          int next = (id(seq_pos) + 1) % q.size(), page = q[next].first;
+          uint32_t shown = now - id(since), secs = q[id(seq_pos)].second * 1000UL;
+          bool pic = page >= 1 && page <= 3;
+          if (pic && !id(fetching) && shown + 3000 >= secs) {
+            id(pic_ready) = false;
+            if (page == 1) { id(layers_pic).set_url(base + "/layers.png"); id(layers_pic).update(); id(fetching) = true; }
+            else if (camera(page)) id(fetching) = true;
+          } else if ((id(cur) == 2 || id(cur) == 3) && !id(fetching) && (int32_t) (now - id(cam_at)) > 700) {
+            camera(id(cur));                                         // keep the camera moving
+          }
+          if (shown < secs) return;
+          if (pic && !id(pic_ready)) {
+            if (shown < secs + 6000) return;
+            id(seq_pos) = next; id(fetching) = false; id(since) = now - q[next].second * 1000UL;
+            return;
+          }
+          id(seq_pos) = next;
+          id(show_page).execute(page);
+  - interval: 10s
+    startup_delay: 5s
+    then:
+      - if:
+          condition:
+            lambda: 'return !id(cfg_url).empty() && id(stamp) != 0 && millis() - id(stamp) < 10000 && !id(updating);'
+          then:
+            - http_request.get:
+                url: !lambda 'return id(cfg_url) + "/screen/" + id(cfg_id) + "/detail";'
+                request_headers:
+                  X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
+                capture_response: true
+                max_response_buffer_size: 3kB
+                on_response:
+                  - lambda: |-
+                      if (response->status_code != 200) return;
+                      json::parse_json(body, [](JsonObject r) -> bool {
+                        lv_label_set_text(id(s_jobs), r["jobs"] | "--"); lv_label_set_text(id(s_fil), r["fil"] | "--");
+                        lv_label_set_text(id(s_time), r["time"] | "--"); lv_label_set_text(id(s_err), r["err"] | "");
+                        lv_obj_t *card[4] = {id(t1_card), id(t2_card), id(t3_card), id(t4_card)}, *sw[4] = {id(t1_sw), id(t2_sw), id(t3_sw), id(t4_sw)},
+                          *ty[4] = {id(t1_type), id(t2_type), id(t3_type), id(t4_type)}, *su[4] = {id(t1_sub), id(t2_sub), id(t3_sub), id(t4_sub)},
+                          *te[4] = {id(t1_temp), id(t2_temp), id(t3_temp), id(t4_temp)}, *ac[4] = {id(t1_act), id(t2_act), id(t3_act), id(t4_act)},
+                          *hc[4] = {id(h1_card), id(h2_card), id(h3_card), id(h4_card)}, *hl[4] = {id(h1_lvl), id(h2_lvl), id(h3_lvl), id(h4_lvl)},
+                          *hw[4] = {id(h1_sw), id(h2_sw), id(h3_sw), id(h4_sw)}, *hr[4] = {id(h1_re), id(h2_re), id(h3_re), id(h4_re)}, *hf[4] = {id(h1_fa), id(h2_fa), id(h3_fa), id(h4_fa)};
+                        JsonArray t = r["t"];
+                        for (int i = 0; i < 4; i++) {
+                          bool has = i < (int) t.size(); JsonObject o = t[i];
+                          const char *lv = o["l"] | "";
+                          lv_obj_set_flag(card[i], LV_OBJ_FLAG_HIDDEN, !has);
+                          lv_obj_set_flag(hc[i], LV_OBJ_FLAG_HIDDEN, !has || !*lv);
+                          if (!has) continue;
+                          bool act = o["a"] | false; int col = o["c"] | -1;
+                          lv_label_set_text(ty[i], o["y"] | "--"); lv_label_set_text(su[i], o["s"] | ""); lv_label_set_text(te[i], o["d"] | "--");
+                          lv_label_set_text(ac[i], act ? "ACTIVE" : "");
+                          lv_obj_set_style_border_width(card[i], act ? 3 : 0, 0);
+                          lv_obj_set_style_text_color(te[i], lv_color_hex(act ? 0xFF9F0A : 0x8B98A5), 0);
+                          lv_obj_set_style_bg_color(sw[i], lv_color_hex(col < 0 ? 0x2A3440 : col), 0);
+                          lv_label_set_text(hl[i], lv); lv_label_set_text(hw[i], o["w"] | "--"); lv_label_set_text(hr[i], o["r"] | "--"); lv_label_set_text(hf[i], o["f"] | "--");
+                          uint32_t hcol = strcmp(lv, "ALERT") == 0 ? 0xEF4444 : strcmp(lv, "WATCH") == 0 ? 0xF59E0B : 0x22C55E;
+                          lv_obj_set_style_border_color(hc[i], lv_color_hex(hcol), 0); lv_obj_set_style_text_color(hl[i], lv_color_hex(hcol), 0);
+                        }
+                        return true;
+                      });
+
+lvgl:
+  displays:
+    - main_display
+  touchscreens:
+    - touch
+  buffer_size: 50%
+  bg_color: 0x0B0F14
+  pages:
+    - id: main_page
+      bg_color: 0x0B0F14
+      widgets:
+        - obj:
+            x: 16
+            y: 16
+            width: 320
+            height: 320
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 16
+            pad_all: 0
+            scrollable: false
+            on_click:
+              - lambda: |-
+                  if (id(seq).size() > 1 && millis() - id(since) < id(seq)[0].second * 1000UL) id(since) = millis() - id(seq)[0].second * 1000UL;
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "No picture"
+                  text_font: montserrat_20
+                  text_color: 0x4B5663
+              - image:
+                  id: thumb_img
+                  align: CENTER
+                  src: thumb
+                  hidden: true
+        - label:
+            id: chip_speed
+            x: 16
+            y: 350
+            width: 155
+            text: "Speed  --"
+            text_font: montserrat_14
+            text_color: 0xE5EAF0
+            text_align: CENTER
+            bg_color: 0x1B2128
+            bg_opa: COVER
+            radius: 17
+            pad_top: 9
+            pad_bottom: 9
+        - label:
+            id: chip_layer
+            x: 181
+            y: 350
+            width: 155
+            text: "Layer  --"
+            text_font: montserrat_14
+            text_color: 0xE5EAF0
+            text_align: CENTER
+            bg_color: 0x1B2128
+            bg_opa: COVER
+            radius: 17
+            pad_top: 9
+            pad_bottom: 9
+        - label:
+            id: chip_nozzle
+            x: 16
+            y: 392
+            width: 155
+            text: "Nozzle  --"
+            text_font: montserrat_14
+            text_color: 0xE5EAF0
+            text_align: CENTER
+            bg_color: 0x1B2128
+            bg_opa: COVER
+            radius: 17
+            pad_top: 9
+            pad_bottom: 9
+        - label:
+            id: chip_fan
+            x: 181
+            y: 392
+            width: 155
+            text: "Fan  --"
+            text_font: montserrat_14
+            text_color: 0xE5EAF0
+            text_align: CENTER
+            bg_color: 0x1B2128
+            bg_opa: COVER
+            radius: 17
+            pad_top: 9
+            pad_bottom: 9
+        - label:
+            id: chip_bed
+            x: 16
+            y: 434
+            width: 155
+            text: "Bed  --"
+            text_font: montserrat_14
+            text_color: 0xE5EAF0
+            text_align: CENTER
+            bg_color: 0x1B2128
+            bg_opa: COVER
+            radius: 17
+            pad_top: 9
+            pad_bottom: 9
+        - label:
+            id: chip_chamber
+            x: 181
+            y: 434
+            width: 155
+            text: "Chamber  --"
+            text_font: montserrat_14
+            text_color: 0xE5EAF0
+            text_align: CENTER
+            bg_color: 0x1B2128
+            bg_opa: COVER
+            radius: 17
+            pad_top: 9
+            pad_bottom: 9
+        - label:
+            id: title_lbl
+            x: 356
+            y: 16
+            text: "PRINTER"
+            text_font: montserrat_28
+            text_color: 0xFFFFFF
+        - label:
+            id: state_lbl
+            x: 356
+            y: 54
+            text: "--"
+            text_font: montserrat_24
+            text_color: 0x8B98A5
+        - label:
+            id: file_lbl
+            x: 356
+            y: 90
+            width: 428
+            height: 20
+            long_mode: DOT
+            text: ""
+            text_font: montserrat_16
+            text_color: 0x9AA7B4
+        - bar:
+            id: prog_bar
+            x: 356
+            y: 124
+            width: 350
+            height: 14
+            min_value: 0
+            max_value: 100
+            value: 0
+            bg_color: 0x1F2833
+            indicator:
+              bg_color: 0x3B82F6
+        - label:
+            id: pct_lbl
+            x: 722
+            y: 117
+            text: "0%"
+            text_font: montserrat_20
+            text_color: 0xFFFFFF
+        - label:
+            x: 356
+            y: 156
+            text: "TIME REMAINING"
+            text_font: montserrat_14
+            text_color: 0x8B98A5
+        - label:
+            id: left_lbl
+            x: 356
+            y: 174
+            text: "--:--:--"
+            text_font: montserrat_48
+            text_color: 0xFFFFFF
+        - label:
+            x: 356
+            y: 244
+            text: "ELAPSED"
+            text_font: montserrat_14
+            text_color: 0x8B98A5
+        - label:
+            id: elapsed_lbl
+            x: 356
+            y: 262
+            text: "--:--:--"
+            text_font: montserrat_48
+            text_color: 0xFFFFFF
+        - label:
+            x: 600
+            y: 156
+            text: "FINISHES"
+            text_font: montserrat_14
+            text_color: 0x8B98A5
+        - label:
+            id: ends_day_lbl
+            x: 600
+            y: 178
+            width: 184
+            height: 34
+            long_mode: DOT
+            text: "--"
+            text_font: montserrat_28
+            text_color: 0xFFFFFF
+        - label:
+            id: ends_time_lbl
+            x: 600
+            y: 214
+            width: 184
+            height: 34
+            long_mode: DOT
+            text: ""
+            text_font: montserrat_28
+            text_color: 0xFFFFFF
+        - button:
+            id: btn_pause
+            x: 356
+            y: 350
+            width: 134
+            height: 114
+            radius: 14
+            bg_color: 0x1B2128
+            border_width: 0
+            shadow_width: 0
+            clickable: false
+            on_click:
+              - script.execute:
+                  id: ask
+                  what: 1
+            widgets:
+              - label:
+                  id: pause_lbl
+                  align: CENTER
+                  text: "Pause"
+                  text_font: montserrat_24
+                  text_color: 0xF59E0B
+                  text_opa: 30%
+        - button:
+            id: btn_resume
+            x: 506
+            y: 350
+            width: 134
+            height: 114
+            radius: 14
+            bg_color: 0x1B2128
+            border_width: 0
+            shadow_width: 0
+            clickable: false
+            on_click:
+              - script.execute:
+                  id: ask
+                  what: 2
+            widgets:
+              - label:
+                  id: resume_lbl
+                  align: CENTER
+                  text: "Resume"
+                  text_font: montserrat_24
+                  text_color: 0x22C55E
+                  text_opa: 30%
+        - button:
+            id: btn_cancel
+            x: 656
+            y: 350
+            width: 134
+            height: 114
+            radius: 14
+            bg_color: 0x1B2128
+            border_width: 0
+            shadow_width: 0
+            clickable: false
+            on_click:
+              - script.execute:
+                  id: ask
+                  what: 3
+            widgets:
+              - label:
+                  id: cancel_lbl
+                  align: CENTER
+                  text: "Cancel"
+                  text_font: montserrat_24
+                  text_color: 0xEF4444
+                  text_opa: 30%
+        # Shown when the app on the computer stops answering
+        - obj:
+            id: lost_box
+            align: CENTER
+            width: 800
+            height: 480
+            bg_color: 0x0B0F14
+            bg_opa: COVER
+            border_width: 0
+            radius: 0
+            scrollable: false
+            widgets:
+              - label:
+                  align: CENTER
+                  id: lost_lbl
+                  text: "Starting..."
+                  text_align: CENTER
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+        # "Are you sure?" box; covers the page so nothing behind it can be tapped
+        - obj:
+            id: ask_box
+            align: CENTER
+            width: 800
+            height: 480
+            hidden: true
+            bg_color: 0x0B0F14
+            bg_opa: 92%
+            border_width: 0
+            radius: 0
+            pad_all: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: ask_lbl
+                  align: TOP_MID
+                  y: 110
+                  text: ""
+                  text_align: CENTER
+                  text_font: montserrat_34
+                  text_color: 0xFFFFFF
+              - button:
+                  x: 90
+                  y: 270
+                  width: 290
+                  height: 110
+                  radius: 14
+                  bg_color: 0x3A4450
+                  on_click:
+                    - script.stop: ask_timeout
+                    - script.execute: ask_close
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "No, go back"
+                        text_font: montserrat_28
+                        text_color: 0xFFFFFF
+              - button:
+                  x: 420
+                  y: 270
+                  width: 290
+                  height: 110
+                  radius: 14
+                  bg_color: 0xB91C1C
+                  on_click:
+                    - script.execute: send_action
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "Yes"
+                        text_font: montserrat_28
+                        text_color: 0xFFFFFF
+    - id: layers_page
+      bg_color: 0x0B0F14
+      widgets:
+        - image:
+            id: layers_img
+            x: 0
+            y: 0
+            src: layers_pic
+        - obj:
+            id: l_side
+            x: 480
+            y: 0
+            width: 320
+            height: 480
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 0
+            pad_all: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: l_title
+                  x: 6
+                  y: 22
+                  width: 308
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "PRINTER"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 6
+                  y: 90
+                  width: 308
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "TIME REMAINING"
+                  text_font: montserrat_20
+                  text_color: 0x8B98A5
+              - label:
+                  id: l_time
+                  x: 6
+                  y: 118
+                  width: 308
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--:--:--"
+                  text_font: montserrat_48
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 6
+                  y: 208
+                  width: 308
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "LAYER"
+                  text_font: montserrat_20
+                  text_color: 0x8B98A5
+              - label:
+                  id: l_count
+                  x: 6
+                  y: 236
+                  width: 308
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "-- / --"
+                  text_font: montserrat_48
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 6
+                  y: 318
+                  width: 308
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "COMPLETE"
+                  text_font: montserrat_20
+                  text_color: 0x8B98A5
+              - label:
+                  id: l_pct
+                  x: 6
+                  y: 346
+                  width: 308
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "0%"
+                  text_font: montserrat_48
+                  text_color: 0xFFFFFF
+              - bar:
+                  id: l_bar
+                  x: 24
+                  y: 426
+                  width: 272
+                  height: 18
+                  min_value: 0
+                  max_value: 100
+                  value: 0
+                  bg_color: 0x2A3440
+                  indicator:
+                    bg_color: 0x3B82F6
+        - obj:
+            x: 0
+            y: 0
+            width: 800
+            height: 480
+            bg_opa: TRANSP
+            border_width: 0
+            scrollable: false
+            on_click:
+              - script.execute: go_home
+    - id: cam1_page
+      bg_color: 0x000000
+      widgets:
+        - image:
+            id: cam1_img
+            x: 0
+            y: 0
+            src: cam1_pic
+        - label:
+            id: c1_title
+            x: 12
+            y: 12
+            text: "PRINTER"
+            text_font: montserrat_20
+            text_color: 0xFFFFFF
+            bg_color: 0x000000
+            bg_opa: 60%
+            pad_all: 8
+            radius: 8
+        - label:
+            id: c1_info
+            align: BOTTOM_RIGHT
+            text_align: RIGHT
+            x: -12
+            y: -12
+            text: ""
+            text_font: montserrat_34
+            text_color: 0xFFFFFF
+            bg_color: 0x000000
+            bg_opa: 60%
+            pad_all: 8
+            radius: 8
+        - obj:
+            x: 0
+            y: 0
+            width: 800
+            height: 480
+            bg_opa: TRANSP
+            border_width: 0
+            scrollable: false
+            on_click:
+              - script.execute: go_home
+    - id: cam2_page
+      bg_color: 0x000000
+      widgets:
+        - image:
+            id: cam2_img
+            x: 0
+            y: 0
+            src: cam2_pic
+        - label:
+            id: c2_title
+            x: 12
+            y: 12
+            text: "PRINTER"
+            text_font: montserrat_20
+            text_color: 0xFFFFFF
+            bg_color: 0x000000
+            bg_opa: 60%
+            pad_all: 8
+            radius: 8
+        - label:
+            id: c2_info
+            align: BOTTOM_RIGHT
+            text_align: RIGHT
+            x: -12
+            y: -12
+            text: ""
+            text_font: montserrat_34
+            text_color: 0xFFFFFF
+            bg_color: 0x000000
+            bg_opa: 60%
+            pad_all: 8
+            radius: 8
+        - obj:
+            x: 0
+            y: 0
+            width: 800
+            height: 480
+            bg_opa: TRANSP
+            border_width: 0
+            scrollable: false
+            on_click:
+              - script.execute: go_home
+    - id: tools_page
+      bg_color: 0x0B0F14
+      widgets:
+        - label:
+            id: t_title
+            x: 16
+            y: 18
+            text: "TOOLHEADS"
+            text_font: montserrat_28
+            text_color: 0xFFFFFF
+        - obj:
+            id: t1_card
+            x: 16
+            y: 66
+            width: 183
+            height: 398
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            border_color: 0xFF9F0A
+            widgets:
+              - label:
+                  x: 14
+                  y: 14
+                  text: "T1"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: t1_act
+                  x: 70
+                  y: 20
+                  width: 100
+                  text_align: RIGHT
+                  long_mode: CLIP
+                  text: ""
+                  text_font: montserrat_16
+                  text_color: 0xFF9F0A
+              - obj:
+                  id: t1_sw
+                  x: 31
+                  y: 62
+                  width: 120
+                  height: 120
+                  radius: 60
+                  bg_color: 0x2A3440
+                  border_color: 0x4B5663
+                  border_width: 2
+                  scrollable: false
+              - label:
+                  id: t1_type
+                  x: 6
+                  y: 204
+                  width: 171
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: t1_sub
+                  x: 8
+                  y: 246
+                  width: 167
+                  height: 62
+                  long_mode: WRAP
+                  text_align: CENTER
+                  text: ""
+                  text_font: montserrat_16
+                  text_color: 0x9AA7B4
+              - label:
+                  id: t1_temp
+                  x: 6
+                  y: 336
+                  width: 171
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_34
+                  text_color: 0x8B98A5
+        - obj:
+            id: t2_card
+            x: 211
+            y: 66
+            width: 183
+            height: 398
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            border_color: 0xFF9F0A
+            widgets:
+              - label:
+                  x: 14
+                  y: 14
+                  text: "T2"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: t2_act
+                  x: 70
+                  y: 20
+                  width: 100
+                  text_align: RIGHT
+                  long_mode: CLIP
+                  text: ""
+                  text_font: montserrat_16
+                  text_color: 0xFF9F0A
+              - obj:
+                  id: t2_sw
+                  x: 31
+                  y: 62
+                  width: 120
+                  height: 120
+                  radius: 60
+                  bg_color: 0x2A3440
+                  border_color: 0x4B5663
+                  border_width: 2
+                  scrollable: false
+              - label:
+                  id: t2_type
+                  x: 6
+                  y: 204
+                  width: 171
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: t2_sub
+                  x: 8
+                  y: 246
+                  width: 167
+                  height: 62
+                  long_mode: WRAP
+                  text_align: CENTER
+                  text: ""
+                  text_font: montserrat_16
+                  text_color: 0x9AA7B4
+              - label:
+                  id: t2_temp
+                  x: 6
+                  y: 336
+                  width: 171
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_34
+                  text_color: 0x8B98A5
+        - obj:
+            id: t3_card
+            x: 406
+            y: 66
+            width: 183
+            height: 398
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            border_color: 0xFF9F0A
+            widgets:
+              - label:
+                  x: 14
+                  y: 14
+                  text: "T3"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: t3_act
+                  x: 70
+                  y: 20
+                  width: 100
+                  text_align: RIGHT
+                  long_mode: CLIP
+                  text: ""
+                  text_font: montserrat_16
+                  text_color: 0xFF9F0A
+              - obj:
+                  id: t3_sw
+                  x: 31
+                  y: 62
+                  width: 120
+                  height: 120
+                  radius: 60
+                  bg_color: 0x2A3440
+                  border_color: 0x4B5663
+                  border_width: 2
+                  scrollable: false
+              - label:
+                  id: t3_type
+                  x: 6
+                  y: 204
+                  width: 171
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: t3_sub
+                  x: 8
+                  y: 246
+                  width: 167
+                  height: 62
+                  long_mode: WRAP
+                  text_align: CENTER
+                  text: ""
+                  text_font: montserrat_16
+                  text_color: 0x9AA7B4
+              - label:
+                  id: t3_temp
+                  x: 6
+                  y: 336
+                  width: 171
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_34
+                  text_color: 0x8B98A5
+        - obj:
+            id: t4_card
+            x: 601
+            y: 66
+            width: 183
+            height: 398
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            border_color: 0xFF9F0A
+            widgets:
+              - label:
+                  x: 14
+                  y: 14
+                  text: "T4"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: t4_act
+                  x: 70
+                  y: 20
+                  width: 100
+                  text_align: RIGHT
+                  long_mode: CLIP
+                  text: ""
+                  text_font: montserrat_16
+                  text_color: 0xFF9F0A
+              - obj:
+                  id: t4_sw
+                  x: 31
+                  y: 62
+                  width: 120
+                  height: 120
+                  radius: 60
+                  bg_color: 0x2A3440
+                  border_color: 0x4B5663
+                  border_width: 2
+                  scrollable: false
+              - label:
+                  id: t4_type
+                  x: 6
+                  y: 204
+                  width: 171
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: t4_sub
+                  x: 8
+                  y: 246
+                  width: 167
+                  height: 62
+                  long_mode: WRAP
+                  text_align: CENTER
+                  text: ""
+                  text_font: montserrat_16
+                  text_color: 0x9AA7B4
+              - label:
+                  id: t4_temp
+                  x: 6
+                  y: 336
+                  width: 171
+                  text_align: CENTER
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_34
+                  text_color: 0x8B98A5
+        - obj:
+            x: 0
+            y: 0
+            width: 800
+            height: 480
+            bg_opa: TRANSP
+            border_width: 0
+            scrollable: false
+            on_click:
+              - script.execute: go_home
+    - id: stats_page
+      bg_color: 0x0B0F14
+      widgets:
+        - label:
+            id: s_title
+            x: 16
+            y: 18
+            text: "STATS"
+            text_font: montserrat_28
+            text_color: 0xFFFFFF
+        - label:
+            id: s_err
+            align: TOP_RIGHT
+            x: -16
+            y: 26
+            text: ""
+            text_font: montserrat_16
+            text_color: 0x8B98A5
+        - obj:
+            id: s_jobs_c
+            x: 16
+            y: 66
+            width: 248
+            height: 84
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            widgets:
+              - label:
+                  x: 14
+                  y: 8
+                  text: "JOBS"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: s_jobs
+                  x: 14
+                  y: 34
+                  width: 220
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+        - obj:
+            id: s_fil_c
+            x: 276
+            y: 66
+            width: 248
+            height: 84
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            widgets:
+              - label:
+                  x: 14
+                  y: 8
+                  text: "FILAMENT USED"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: s_fil
+                  x: 14
+                  y: 34
+                  width: 220
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+        - obj:
+            id: s_time_c
+            x: 536
+            y: 66
+            width: 248
+            height: 84
+            bg_color: 0x151B23
+            border_width: 0
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            widgets:
+              - label:
+                  x: 14
+                  y: 8
+                  text: "PRINT TIME"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: s_time
+                  x: 14
+                  y: 34
+                  width: 220
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+        - obj:
+            id: h1_card
+            x: 16
+            y: 162
+            width: 183
+            height: 302
+            bg_color: 0x151B23
+            border_width: 3
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            hidden: true
+            widgets:
+              - label:
+                  x: 14
+                  y: 14
+                  text: "T1"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: h1_lvl
+                  x: 70
+                  y: 20
+                  width: 98
+                  text_align: RIGHT
+                  long_mode: CLIP
+                  text: ""
+                  text_font: montserrat_20
+                  text_color: 0x8B98A5
+              - label:
+                  id: h1_sw
+                  x: 14
+                  y: 66
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 100
+                  text: "toolchanges"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: h1_re
+                  x: 14
+                  y: 142
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 176
+                  text: "retries"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: h1_fa
+                  x: 14
+                  y: 218
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 252
+                  text: "failed"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+        - obj:
+            id: h2_card
+            x: 211
+            y: 162
+            width: 183
+            height: 302
+            bg_color: 0x151B23
+            border_width: 3
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            hidden: true
+            widgets:
+              - label:
+                  x: 14
+                  y: 14
+                  text: "T2"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: h2_lvl
+                  x: 70
+                  y: 20
+                  width: 98
+                  text_align: RIGHT
+                  long_mode: CLIP
+                  text: ""
+                  text_font: montserrat_20
+                  text_color: 0x8B98A5
+              - label:
+                  id: h2_sw
+                  x: 14
+                  y: 66
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 100
+                  text: "toolchanges"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: h2_re
+                  x: 14
+                  y: 142
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 176
+                  text: "retries"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: h2_fa
+                  x: 14
+                  y: 218
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 252
+                  text: "failed"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+        - obj:
+            id: h3_card
+            x: 406
+            y: 162
+            width: 183
+            height: 302
+            bg_color: 0x151B23
+            border_width: 3
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            hidden: true
+            widgets:
+              - label:
+                  x: 14
+                  y: 14
+                  text: "T3"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: h3_lvl
+                  x: 70
+                  y: 20
+                  width: 98
+                  text_align: RIGHT
+                  long_mode: CLIP
+                  text: ""
+                  text_font: montserrat_20
+                  text_color: 0x8B98A5
+              - label:
+                  id: h3_sw
+                  x: 14
+                  y: 66
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 100
+                  text: "toolchanges"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: h3_re
+                  x: 14
+                  y: 142
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 176
+                  text: "retries"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: h3_fa
+                  x: 14
+                  y: 218
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 252
+                  text: "failed"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+        - obj:
+            id: h4_card
+            x: 601
+            y: 162
+            width: 183
+            height: 302
+            bg_color: 0x151B23
+            border_width: 3
+            radius: 14
+            pad_all: 0
+            scrollable: false
+            hidden: true
+            widgets:
+              - label:
+                  x: 14
+                  y: 14
+                  text: "T4"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  id: h4_lvl
+                  x: 70
+                  y: 20
+                  width: 98
+                  text_align: RIGHT
+                  long_mode: CLIP
+                  text: ""
+                  text_font: montserrat_20
+                  text_color: 0x8B98A5
+              - label:
+                  id: h4_sw
+                  x: 14
+                  y: 66
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 100
+                  text: "toolchanges"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: h4_re
+                  x: 14
+                  y: 142
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 176
+                  text: "retries"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+              - label:
+                  id: h4_fa
+                  x: 14
+                  y: 218
+                  width: 155
+                  text_align: LEFT
+                  long_mode: CLIP
+                  text: "--"
+                  text_font: montserrat_28
+                  text_color: 0xFFFFFF
+              - label:
+                  x: 14
+                  y: 252
+                  text: "failed"
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
+        - obj:
+            x: 0
+            y: 0
+            width: 800
+            height: 480
+            bg_opa: TRANSP
+            border_width: 0
+            scrollable: false
+            on_click:
+              - script.execute: go_home

@@ -1,0 +1,9 @@
+# Gitleaks reads this file automatically (it keeps all its built-in rules).
+[extend]
+useDefault = true
+
+# The fixed password of the screen's own "printer-screen-not-set-up" fallback access point. It is in every
+# firmware YAML (printer-screen.yaml and the ones make-boards.py makes from it) and is public, not a secret.
+[[allowlists]]
+description = "screen firmware fallback access point password (public)"
+regexes = ['''^7c1f0b9e4d2a6835$''']
