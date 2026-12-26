@@ -1,0 +1,113 @@
+name: Request a screen
+description: Ask for support for an ESP32 touchscreen that isn't in the app's list yet.
+title: "Screen request: "
+labels: [screen request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Each screen needs its own firmware, so the details below are what's needed to build it.
+        **Links are the most useful part**: the product page, and the maker's wiki, pin map or demo code.
+        Not sure about something? Choose "Don't know" or leave it empty; a photo of the back of the board often answers it.
+
+        It needs a 4.3" or bigger screen with PSRAM (800 x 480 or more). Tiny ESP32-C3 / C6 round or bar screens can't run it.
+  - type: input
+    id: name
+    attributes:
+      label: Screen name / model
+      description: Exactly as the seller or the board's label writes it.
+      placeholder: Waveshare ESP32-S3-Touch-LCD-7  /  Sunton ESP32-8048S043C  /  Elecrow CrowPanel Advance 7.0
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Where to buy it (product page link)
+      placeholder: https://www.amazon.com/... or https://www.aliexpress.com/item/...
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Maker's documentation
+      description: Wiki page, pin map, schematic PDF, or demo code on GitHub. The more the better.
+      placeholder: |
+        https://www.waveshare.com/wiki/...
+        https://github.com/.../demo
+  - type: input
+    id: esphome
+    attributes:
+      label: An ESPHome config for it, if you know one
+      description: For example on devices.esphome.io, or a working YAML someone shared.
+      placeholder: https://devices.esphome.io/devices/...
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Chip
+      options:
+        - ESP32-S3
+        - ESP32-P4 (with an ESP32-C6 for Wi-Fi)
+        - ESP32-P4 (other / no Wi-Fi chip)
+        - ESP32 (original)
+        - Something else (say below)
+        - Don't know
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: Screen size and resolution
+      placeholder: 7 inch, 800 x 480
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: How the display is connected (if you know)
+      options:
+        - Don't know
+        - RGB / parallel (16 data pins, common on 4.3"-7" ESP32-S3 boards)
+        - MIPI-DSI (common on ESP32-P4 boards)
+        - SPI or QSPI
+  - type: input
+    id: driver
+    attributes:
+      label: Display driver chip (if you know)
+      placeholder: ST7262, EK9716, ST7701S, EK79007, JD9365 …
+  - type: input
+    id: touch
+    attributes:
+      label: Touch chip (if you know)
+      placeholder: GT911, CST816, FT5x06, GT9271 …
+  - type: input
+    id: memory
+    attributes:
+      label: Flash and PSRAM (if you know)
+      placeholder: 16 MB flash, 8 MB PSRAM (N16R8)
+  - type: textarea
+    id: usb
+    attributes:
+      label: USB ports and buttons
+      description: How many USB ports, what they're labelled (UART, USB, OTG…), and whether it has BOOT / RESET buttons.
+      placeholder: Two USB-C ports, labelled "UART" and "USB". BOOT and RESET buttons on the back.
+  - type: textarea
+    id: photos
+    attributes:
+      label: Photos of the board (front and back)
+      description: Drag photos here. The back, with the chip and connector labels readable, helps the most.
+  - type: checkboxes
+    id: test
+    attributes:
+      label: Testing
+      options:
+        - label: I have this screen and can try a test version and report back.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Anything you've tried already (other firmware, ESPHome, the maker's demo), or notes about the board.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: "0.5.0"

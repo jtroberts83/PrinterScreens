@@ -67,6 +67,16 @@
           <label class="check" style="margin-top:10px"><input type="checkbox" id="pmAutoUpd"> Check automatically when the app starts and once a day</label>
           <p class="muted small" style="margin:0" id="pmUpdNote"></p>
         </section>
+        <section class="card pmcard">
+          <h3>Help &amp; feedback</h3>
+          <div class="pmact" style="flex-wrap:wrap;gap:10px">
+            <a class="btn" href="#" data-help="bug">Report a problem</a>
+            <a class="btn" href="#" data-help="screen">Request a screen</a>
+            <a class="btn" href="#" data-help="feature">Suggest a feature</a>
+            <a class="btn ghost" href="#" data-help="question">Ask a question</a>
+          </div>
+          <p class="muted small" style="margin:0">Each one opens a short form on GitHub in your browser (a free GitHub account is needed to post). The app version is filled in for you; nothing is sent until you post it.</p>
+        </section>
         <div class="pmsave"><span class="grow small pmstatus" id="pmSaveMsg"></span><button type="button" class="btn primary" id="pmSave">Save settings</button></div>
       </div>`;
       $$('[data-row]').forEach(sync);

@@ -8,6 +8,9 @@ The app's update window shows the sections newer than the version you have.
   checksum, swaps it in and restarts. Same folder, so Windows doesn't warn again and "Start with this computer" keeps
   working. Turn the automatic check off, or check by hand, in **Settings → Updates**.
 - **Splash screen** while the app starts.
+- **Feedback** button at the top right of every tab: **Report a problem**, **Request a screen**, **Suggest a feature** and
+  **Ask a question** open a short GitHub form with your app version filled in. Also in Settings, on the Screens tab, in the
+  tray menu, and as **Report this problem** next to any error message (with the error filled in).
 - New folder layout: one `Printer Screens.exe` to open, with the rest in an `app` folder. Coming from 0.4.0 or older,
   download this version once by hand; after that, updates install themselves.
 

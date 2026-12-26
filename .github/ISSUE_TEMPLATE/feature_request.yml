@@ -1,0 +1,53 @@
+name: Suggest a feature
+description: An idea for the app, the screens or the Print Monitor.
+title: "Idea: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! A short description of the problem it solves helps most, even more than the exact solution.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part is it about?
+      options:
+        - The touchscreens (pages, what they show, touch buttons)
+        - Print Monitor (All printers, a printer tab, cameras)
+        - Stats, Timelapses, Final photos or Toolhead health
+        - Notifications
+        - Setting up screens or printers
+        - Support for another printer or firmware
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do that you can't today?
+      placeholder: I'd like to see the bed temperature graph on the screen while it heats up, so I know when the print will really start.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How do you picture it working?
+      description: A sketch, a screenshot of another app, or a few words are all welcome.
+  - type: dropdown
+    id: importance
+    attributes:
+      label: How much would it help you?
+      options:
+        - Nice to have
+        - I'd use it often
+        - I can't use the app well without it
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup (optional)
+      placeholder: 2 x Snapmaker U1, CrowPanel 5.0 screens
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: "0.5.0"

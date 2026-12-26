@@ -10401,7 +10401,7 @@ any other hardware connected to IOs.`);
   }
   function boardNote() {
     const b = boards.find((x) => x.id === $('board').value); if (!b) return; localStorage.setItem('board', b.id);
-    $('modelWarn').textContent = `Installing replaces everything on the screen.${b.port ? ` Plug the USB cable into ${b.port}.` : ''}${b.tested ? '' : " This screen type hasn't been tried on a real screen yet: if the picture or touch is wrong, tell the author."}`;
+    $('modelWarn').textContent = `Installing replaces everything on the screen.${b.port ? ` Plug the USB cable into ${b.port}.` : ''}${b.tested ? '' : " This screen type hasn't been tried on a real screen yet: if the picture or touch is wrong, please use Feedback → Report a problem (top right)."}`;
   }
   async function refresh() {
     let s;

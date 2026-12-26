@@ -55,12 +55,12 @@ Choose your screen in the app when you set it up. Each screen gets firmware made
 - **Tested** means it has run on a real screen.
 - **Untested** screens use ESPHome's own display settings for that board, with touch and backlight pins from the maker's pin map.
   They should work, but nobody has confirmed it yet. If yours works (or doesn't), please
-  [open an issue](https://github.com/jtroberts83/PrinterScreens/issues) and say which screen you have.
+  [report it](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml) and say which screen you have.
 - **Waveshare boards with two USB ports:** plug into the port labelled **UART** or **USB TO UART**.
 - **Guition JC1060P470:** look at the label on the back. If it says **V2**, choose the V2 entry.
 - **Not supported:** tiny ESP32-C3 / C6 screens (about 1.5"-2"). They don't have the memory (PSRAM) for the pages and camera pictures.
 
-Have a different ESP32 touchscreen? [Open an issue](https://github.com/jtroberts83/PrinterScreens/issues) with its name and a link.
+Have a different ESP32 touchscreen? **[Request it here](https://github.com/jtroberts83/PrinterScreens/issues/new?template=screen_request.yml)**: the form asks for everything needed to add it.
 
 ---
 
@@ -186,8 +186,24 @@ on the Screens tab. Click it; the screen updates itself over Wi-Fi in a minute o
 | The screen says **Connecting to Wi-Fi** | The Wi-Fi name or password is wrong, or the network is 5 GHz only. Click **Set up a screen** and use **Only change Wi-Fi settings**. |
 | The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. |
 | "That device is a ..., but the ... has an ..." | The wrong **Screen type** is chosen. Pick the one that matches your screen. Nothing was changed. |
-| The picture or touch is wrong on an untested screen | Please [open an issue](https://github.com/jtroberts83/PrinterScreens/issues) with your exact screen model and a photo. |
+| The picture or touch is wrong on an untested screen | Please [report a problem](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml) with your exact screen model and a photo. |
 | Test and add fails | Check the IP address in your browser first (`http://<ip>`), and that the port is 7125. |
+
+---
+
+## 💬 Help, bugs and ideas
+
+In the app, click **💬 Feedback** at the top right (it's on every tab). It's also in **Settings → Help & feedback**, on the
+Screens tab, in the tray icon's menu, and next to any error message (with the error already filled in). Each opens a short form on GitHub
+with your app version already filled in:
+
+<p align="center"><img src="docs/images/app-feedback-menu.png" width="340" alt="The Feedback menu: Report a problem, Request a screen, Suggest a feature, Ask a question"></p>
+
+
+- 🐞 **[Report a problem](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml)**
+- 🖥️ **[Request a screen](https://github.com/jtroberts83/PrinterScreens/issues/new?template=screen_request.yml)** that isn't supported yet
+- 💡 **[Suggest a feature](https://github.com/jtroberts83/PrinterScreens/issues/new?template=feature_request.yml)**
+- ❓ **[Ask a question](https://github.com/jtroberts83/PrinterScreens/issues/new?template=question.yml)**
 
 ---
 
