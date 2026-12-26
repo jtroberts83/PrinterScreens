@@ -1,0 +1,46 @@
+name: Something isn't working
+description: The app or a screen shows an error, crashes, or doesn't do what you expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **don't paste Wi-Fi passwords, printer API keys** or other secrets here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you click, what did you expect, and what happened instead?
+      placeholder: I clicked "Install on a screen" and got the error "…"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The version shown in the app, or the name of the zip you downloaded.
+      placeholder: "0.3.0"
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where is the problem?
+      options:
+        - Setting up / installing a screen over USB
+        - A screen (what it shows or its buttons)
+        - Print Monitor
+        - Something else
+  - type: input
+    id: hardware
+    attributes:
+      label: Screen and printer (optional)
+      placeholder: CrowPanel 5.0, Snapmaker U1
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: Paste or attach the log. Check it doesn't contain anything you'd rather not share.
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot or photo (optional)
+      description: Drag a screenshot or a photo of the screen here.

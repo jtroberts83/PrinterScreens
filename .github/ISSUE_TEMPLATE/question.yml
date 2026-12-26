@@ -1,0 +1,14 @@
+name: Question or idea
+description: Ask how something works, or suggest a feature.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [README](https://github.com/jtroberts83/PrinterScreens#readme) explains what the app does.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question or idea
+    validations:
+      required: true
