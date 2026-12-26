@@ -52,3 +52,17 @@ test('only a release folder can update itself', () => {
   assert.equal(U.releaseTop(wrap, 'Printer Screens.exe'), path.join(wrap, 'inner'));
   fs.rmSync(wrap, { recursive: true, force: true });
 });
+
+test('window place and zoom per tab', () => {
+  const W = require('../lib/window-state');
+  assert.equal(W.tabKey('app://ps/ui/index.html'), 'all');
+  assert.equal(W.tabKey('app://ps/ui/index.html#/'), 'all');
+  assert.equal(W.tabKey('app://ps/ui/index.html#/p/d8910770'), 'p/d8910770');
+  assert.equal(W.tabKey('app://ps/ui/index.html#/stats'), 'stats');
+  assert.equal(W.clampZoom(9), 2.5); assert.equal(W.clampZoom(0.1), 0.5); assert.equal(W.clampZoom(1.1000000001), 1.1);
+  const screens = [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 1920, y: 0, width: 2560, height: 1400 }];
+  assert.deepEqual(W.restoreBounds({ x: 2000, y: 100, width: 1440, height: 920 }, screens), { x: 2000, y: 100, width: 1440, height: 920 }, 'second monitor kept');
+  assert.equal(W.restoreBounds({ x: 2000, y: 100, width: 1440, height: 920 }, screens.slice(0, 1)), null, 'monitor unplugged: default place');
+  assert.equal(W.restoreBounds({ x: 100, y: -500, width: 1440, height: 920 }, screens), null, 'title bar off the top');
+  assert.equal(W.restoreBounds(null, screens), null);
+});
