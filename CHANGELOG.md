@@ -1,0 +1,23 @@
+# Changelog
+
+The app's update window shows the sections newer than the version you have.
+
+## 0.5.0
+- **Automatic updates.** The app checks GitHub for a new version when it starts and once a day, shows what's new, and
+  installs it in place with one click: it downloads the release, checks it against the release's virus-scanned
+  checksum, swaps it in and restarts. Same folder, so Windows doesn't warn again and "Start with this computer" keeps
+  working. Turn the automatic check off, or check by hand, in **Settings → Updates**.
+- **Splash screen** while the app starts.
+- New folder layout: one `Printer Screens.exe` to open, with the rest in an `app` folder. Coming from 0.4.0 or older,
+  download this version once by hand; after that, updates install themselves.
+
+## 0.4.0
+- **Choose your screen type** when you set up a screen. Eight more screens: Sunton / Guition ESP32-8048S050 and
+  8048S070, Waveshare ESP32-S3-Touch-LCD-4.3, -7 and -5B, Guition JC1060P470 (and V2), and the Waveshare
+  ESP32-P4-WIFI6-Touch-LCD-7B. Each gets its own firmware, updates and camera pictures sized for it.
+- New README with download, install and setup steps.
+
+## 0.3.0
+- **Print Monitor** in the window: All printers, a tab per printer, Timelapses, Final photos, Toolhead health, Stats
+  and Settings, with Windows notifications.
+- The screens show **when the print finishes** ("Today at 4:35 PM").

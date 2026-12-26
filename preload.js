@@ -11,6 +11,11 @@ const ask = (name) => async (...a) => { const r = await ipcRenderer.invoke(name,
 contextBridge.exposeInMainWorld('advisor', {
   onMonitor: (cb) => { const h = (_e, m) => cb(m); ipcRenderer.on('monitor', h); return () => ipcRenderer.removeListener('monitor', h); },
   onMonitorFocus: (cb) => { const h = (_e, id) => cb(id); ipcRenderer.on('monitor-focus', h); return () => ipcRenderer.removeListener('monitor-focus', h); },
-  settings: ask('mon-settings'), saveSettings: ask('mon-save'), detectCamera: ask('mon-detect'), keepalive: ask('mon-keepalive'), testAlert: ask('mon-test-alert'),
+  settings: ask('mon-settings'),
+  // updates from GitHub releases, installed in place (main.js / lib/updater.js)
+  updateCheck: ask('update-check'), updateInstall: ask('update-install'), updateSkip: ask('update-skip'),
+  updateSettings: ask('update-settings'), setAutoUpdate: ask('update-auto'),
+  onUpdateAvailable: (cb) => ipcRenderer.on('update-available', (_e, info) => cb(info)),
+  onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, p) => cb(p)), saveSettings: ask('mon-save'), detectCamera: ask('mon-detect'), keepalive: ask('mon-keepalive'), testAlert: ask('mon-test-alert'),
   printerScreens: true,
 });
