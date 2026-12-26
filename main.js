@@ -87,28 +87,33 @@ function rememberPlace(w) {
   w.on('close', save); w.on('hide', save);
   app.on('before-quit', () => { if (timer) save(); });
 }
-// Zoom: Ctrl + / Ctrl - / Ctrl 0 and Ctrl + mouse wheel, remembered for each tab (All printers, each printer, Stats, ...)
+// Zoom: Ctrl + / Ctrl - / Ctrl 0 (here) and Ctrl + mouse wheel (ui/monitor/ps-zoom.js), remembered for each tab (All
+// printers, each printer, Stats, ...). Only the tab's content zooms (CSS zoom in the page), not the tab bar; the window
+// itself always stays at 100%.
 function zoomPerTab(w) {
   const wc = w.webContents, key = () => WinState.tabKey(wc.getURL());
-  const apply = () => { const z = WinState.clampZoom((store.data.zoom || {})[key()] || 1); if (Math.abs(wc.getZoomFactor() - z) > 0.001) wc.setZoomFactor(z); };
+  const saved = () => WinState.clampZoom((store.data.zoom || {})[key()] || 1);
+  let cur = 1;
+  const apply = () => { if (wc.getZoomFactor() !== 1) wc.setZoomFactor(1); cur = saved(); wc.send('zoom-apply', { factor: cur, tab: key() }); };
   const set = (z) => {
-    z = WinState.clampZoom(z); wc.setZoomFactor(z);
-    const all = store.data.zoom || {}; if (z === 1) delete all[key()]; else all[key()] = z;
+    cur = WinState.clampZoom(z);
+    const all = store.data.zoom || {}; if (cur === 1) delete all[key()]; else all[key()] = cur;
     store.data.zoom = all; store.save();
-    wc.send('zoom', { factor: z, tab: key() });
+    wc.send('zoom', { factor: cur, tab: key() });
   };
   wc.on('did-finish-load', apply);
   wc.on('did-navigate-in-page', apply);   // switching tabs changes only the #/... part
-  wc.on('zoom-changed', (_e, dir) => set(wc.getZoomFactor() + (dir === 'in' ? WinState.ZOOM_STEP : -WinState.ZOOM_STEP)));
+  // a zoom the page didn't catch (e.g. a touchpad pinch): undo it on the window and zoom the content instead
+  wc.on('zoom-changed', (_e, dir) => { wc.setZoomFactor(1); set(cur + (dir === 'in' ? WinState.ZOOM_STEP : -WinState.ZOOM_STEP)); });
   wc.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown' || !(i.control || i.meta) || i.alt) return;
     const k = i.key, c = i.code;
-    if (k === '+' || k === '=' || c === 'NumpadAdd') { e.preventDefault(); set(wc.getZoomFactor() + WinState.ZOOM_STEP); }
-    else if (k === '-' || k === '_' || c === 'NumpadSubtract') { e.preventDefault(); set(wc.getZoomFactor() - WinState.ZOOM_STEP); }
+    if (k === '+' || k === '=' || c === 'NumpadAdd') { e.preventDefault(); set(cur + WinState.ZOOM_STEP); }
+    else if (k === '-' || k === '_' || c === 'NumpadSubtract') { e.preventDefault(); set(cur - WinState.ZOOM_STEP); }
     else if (k === '0' || c === 'Numpad0') { e.preventDefault(); set(1); }
   });
   ipcMain.removeHandler('zoom-set');
-  ipcMain.handle('zoom-set', (_e, z) => { if (!w.isDestroyed()) set(z === 'in' ? wc.getZoomFactor() + WinState.ZOOM_STEP : z === 'out' ? wc.getZoomFactor() - WinState.ZOOM_STEP : Number(z) || 1); return wc.getZoomFactor(); });
+  ipcMain.handle('zoom-set', (_e, z) => { if (!w.isDestroyed()) set(z === 'in' ? cur + WinState.ZOOM_STEP : z === 'out' ? cur - WinState.ZOOM_STEP : Number(z) || 1); return cur; });
 }
 
 // One window per printer that looks and behaves like its screen

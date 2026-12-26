@@ -1,5 +1,6 @@
-// The zoom badge: shows the zoom for a moment when it changes (Ctrl + / Ctrl - / Ctrl 0 or Ctrl + mouse wheel), with
-// - and + buttons and the percentage to reset it. Each tab keeps its own zoom (main.js: zoomPerTab).
+// Zoom of the tab's content (not the tab bar): main.js (zoomPerTab) keeps a zoom per tab and sends it here; this page
+// applies it with CSS zoom to the content (#app, and #screens for the Screens tab), catches Ctrl + mouse wheel, and
+// shows a badge for a moment when the zoom changes, with - and + buttons and the percentage to reset it.
 (function () {
   'use strict';
   const api = window.advisor;
@@ -14,7 +15,9 @@
     .zoomb button:hover { background: #1e293b; }
     .zoomb .pct { font-weight: 700; min-width: 64px; }
     .zoomb .hint { color: var(--muted, #8b98a5); font-size: 12px; padding: 0 8px 0 4px; }
-    @media (prefers-reduced-motion: reduce) { .zoomb { transition: none; } }`;
+    @media (prefers-reduced-motion: reduce) { .zoomb { transition: none; } }
+    .nav.compact { gap: 2px; } .nav.compact a { padding: 6px 8px; gap: 5px; font-size: 13px; }
+    .nav.wrap { flex-wrap: wrap; overflow: visible; row-gap: 4px; }`;
   document.head.appendChild(css);
   const b = document.createElement('div');
   b.className = 'zoomb'; b.setAttribute('role', 'status');
@@ -22,7 +25,33 @@
   document.body.appendChild(b);
   let timer = null;
   const hideSoon = () => { clearTimeout(timer); timer = setTimeout(() => { if (!b.matches(':hover')) b.classList.remove('on'); else hideSoon(); }, 2500); };
-  api.onZoom(({ factor }) => { b.querySelector('.pct').textContent = `${Math.round(factor * 100)}%`; b.classList.add('on'); hideSoon(); });
+  const apply = (factor) => { for (const id of ['app', 'screens']) { const el = document.getElementById(id); if (el) el.style.zoom = factor === 1 ? '' : String(factor); } };
+  api.onZoom(({ factor }) => { apply(factor); b.querySelector('.pct').textContent = `${Math.round(factor * 100)}%`; b.classList.add('on'); hideSoon(); });
+  if (api.onZoomApply) api.onZoomApply(({ factor }) => apply(factor));
+  // The tab bar always fits: with many printers (or a narrow window) the tabs first get compact, then wrap onto a
+  // second row, instead of running off the side of the window.
+  const nav = document.getElementById('nav');
+  if (nav) {
+    const over = () => nav.scrollWidth > nav.clientWidth + 1;
+    let busy = false;
+    const fit = () => {
+      if (busy) return; busy = true;
+      nav.classList.remove('compact', 'wrap');
+      if (over()) { nav.classList.add('compact'); if (over()) nav.classList.add('wrap'); }
+      requestAnimationFrame(() => { busy = false; });
+    };
+    new ResizeObserver(fit).observe(nav.parentElement);
+    new MutationObserver(fit).observe(nav, { childList: true, subtree: true, characterData: true });
+    fit();
+  }
+  // Ctrl + mouse wheel zooms the content (and not the whole window)
+  let last = 0;
+  window.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const now = Date.now(); if (now - last < 90 || !e.deltaY) return; last = now;
+    api.zoom(e.deltaY < 0 ? 'in' : 'out').catch(() => {});
+  }, { passive: false });
   b.addEventListener('click', (e) => { const z = e.target.closest('[data-z]'); if (z) api.zoom(z.dataset.z === '1' ? 1 : z.dataset.z).catch(() => {}); });
   b.addEventListener('mouseleave', hideSoon);
 })();

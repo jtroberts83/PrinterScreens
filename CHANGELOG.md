@@ -2,6 +2,11 @@
 
 The app's update window shows the sections newer than the version you have.
 
+## 0.5.2
+- Zoom now changes only the tab's content: the tab bar, the Feedback button and dialogs stay the same size.
+- The tab bar always fits the window: with many printers or a narrow window the tabs get compact, then wrap onto
+  another row, instead of running off the side.
+
 ## 0.5.1
 - **Zoom** each tab in or out with **Ctrl +** / **Ctrl -** (or Ctrl + mouse wheel); **Ctrl 0** goes back to 100%. Every tab
   (All printers, each printer, Stats, Screens…) remembers its own zoom.
