@@ -1,7 +1,7 @@
 'use strict';
 // The splash screen runs as a second copy of this program (lib/splash/run.js), so it keeps animating while the app starts
 if (process.argv.includes('--ps-splash')) { require('./lib/splash/run'); return; }
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, protocol, Notification, shell, net } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, protocol, Notification, shell, net, screen } = require('electron');
 const fs = require('node:fs'); const path = require('node:path');
 const { Store, lanAddresses, bestAddress } = require('./lib/store');
 const { ScreenServer, pageSeconds } = require('./lib/server');
@@ -11,6 +11,7 @@ const wifi = require('./lib/wifi');
 const { MonitorHost } = require('./lib/monitor-host');
 const { BOARDS } = require('./lib/boards');
 const Updater = require('./lib/updater');
+const WinState = require('./lib/window-state');
 
 // The window loads from app://ps/ (a secure origin of its own): the Print Monitor pages ask app://ps/api/monitor/...
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
@@ -39,8 +40,13 @@ const startupStep = (label, pct) => { if (Splash) Splash.status(label, pct); };
 
 function show(hash) {
   if (win) { win.show(); win.focus(); if (hash !== undefined) win.webContents.send('monitor-focus', hash); return; }
-  win = new BrowserWindow({ show: false, width: 1440, height: 920, minWidth: 820, minHeight: 600, backgroundColor: '#0b0f14', autoHideMenuBar: true, icon: path.join(__dirname, 'ui', 'icon.png'),
+  // where it was last time, if that place is still on a screen (else Windows centres it on the main screen)
+  const saved = store.data.window || {}, place = WinState.restoreBounds(saved, screen.getAllDisplays().map((d) => d.workArea));
+  win = new BrowserWindow({ show: false, ...(place || { width: 1440, height: 920 }), minWidth: 820, minHeight: 600, backgroundColor: '#0b0f14', autoHideMenuBar: true, icon: path.join(__dirname, 'ui', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  if (place && saved.maximized) win.maximize();
+  rememberPlace(win);
+  zoomPerTab(win);
   win.loadURL(page + (hash ? `#/${hash}` : ''));
   // shown once it has drawn itself, and not before the splash has been up for its minimum time; then the splash goes
   win.once('ready-to-show', async () => {
@@ -66,6 +72,45 @@ function show(hash) {
   ses.on('serial-port-added', (_e, p) => { ports.push(p); push(); });
   ses.on('serial-port-removed', (_e, p) => { ports = ports.filter((x) => x.portId !== p.portId); push(); });
 }
+// The window's place (monitor, position, size, maximized), saved a moment after it moves and when it closes
+function rememberPlace(w) {
+  let timer = null;
+  const save = () => {
+    clearTimeout(timer); timer = null;
+    if (!w || w.isDestroyed() || w.isMinimized()) return;
+    const b = w.isMaximized() || w.isFullScreen() ? w.getNormalBounds() : w.getBounds();
+    store.data.window = { x: b.x, y: b.y, width: b.width, height: b.height, maximized: w.isMaximized() };
+    store.save();
+  };
+  const soon = () => { clearTimeout(timer); timer = setTimeout(save, 600); };
+  for (const ev of ['move', 'resize', 'maximize', 'unmaximize']) w.on(ev, soon);
+  w.on('close', save); w.on('hide', save);
+  app.on('before-quit', () => { if (timer) save(); });
+}
+// Zoom: Ctrl + / Ctrl - / Ctrl 0 and Ctrl + mouse wheel, remembered for each tab (All printers, each printer, Stats, ...)
+function zoomPerTab(w) {
+  const wc = w.webContents, key = () => WinState.tabKey(wc.getURL());
+  const apply = () => { const z = WinState.clampZoom((store.data.zoom || {})[key()] || 1); if (Math.abs(wc.getZoomFactor() - z) > 0.001) wc.setZoomFactor(z); };
+  const set = (z) => {
+    z = WinState.clampZoom(z); wc.setZoomFactor(z);
+    const all = store.data.zoom || {}; if (z === 1) delete all[key()]; else all[key()] = z;
+    store.data.zoom = all; store.save();
+    wc.send('zoom', { factor: z, tab: key() });
+  };
+  wc.on('did-finish-load', apply);
+  wc.on('did-navigate-in-page', apply);   // switching tabs changes only the #/... part
+  wc.on('zoom-changed', (_e, dir) => set(wc.getZoomFactor() + (dir === 'in' ? WinState.ZOOM_STEP : -WinState.ZOOM_STEP)));
+  wc.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown' || !(i.control || i.meta) || i.alt) return;
+    const k = i.key, c = i.code;
+    if (k === '+' || k === '=' || c === 'NumpadAdd') { e.preventDefault(); set(wc.getZoomFactor() + WinState.ZOOM_STEP); }
+    else if (k === '-' || k === '_' || c === 'NumpadSubtract') { e.preventDefault(); set(wc.getZoomFactor() - WinState.ZOOM_STEP); }
+    else if (k === '0' || c === 'Numpad0') { e.preventDefault(); set(1); }
+  });
+  ipcMain.removeHandler('zoom-set');
+  ipcMain.handle('zoom-set', (_e, z) => { if (!w.isDestroyed()) set(z === 'in' ? wc.getZoomFactor() + WinState.ZOOM_STEP : z === 'out' ? wc.getZoomFactor() - WinState.ZOOM_STEP : Number(z) || 1); return wc.getZoomFactor(); });
+}
+
 // One window per printer that looks and behaves like its screen
 const virtual = new Map();
 function openVirtual(id) {
@@ -238,7 +283,9 @@ app.on('window-all-closed', () => {});
 app.on('activate', () => show());
 becomeTheOne().then(async (yes) => {
   if (!yes) { quitting = true; app.exit(0); return; }
-  if (!hidden) Splash = require('./lib/splash').start({ version: VERSION, appPath: app.getAppPath(), isPackaged: app.isPackaged });
+  // the splash opens where the window will (its saved place), read before the settings are loaded
+  const lastPlace = (() => { try { return JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'config.json'), 'utf8')).window || null; } catch { return null; } })();
+  if (!hidden) Splash = require('./lib/splash').start({ version: VERSION, appPath: app.getAppPath(), isPackaged: app.isPackaged, at: lastPlace });
   await app.whenReady();
   startupStep('Loading settings\u2026', 15);
   Updater.cleanUp(process.execPath);

@@ -2,6 +2,12 @@
 
 The app's update window shows the sections newer than the version you have.
 
+## 0.5.1
+- **Zoom** each tab in or out with **Ctrl +** / **Ctrl -** (or Ctrl + mouse wheel); **Ctrl 0** goes back to 100%. Every tab
+  (All printers, each printer, Stats, Screens…) remembers its own zoom.
+- The window **opens where you left it**: same monitor, position and size (and maximized if it was). If that monitor
+  isn't there any more, it opens on the main one. The splash screen opens there too.
+
 ## 0.5.0
 - **Automatic updates.** The app checks GitHub for a new version when it starts and once a day, shows what's new, and
   installs it in place with one click: it downloads the release, checks it against the release's virus-scanned
