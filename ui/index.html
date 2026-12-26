@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Printer Screens</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--card:#151b23;--line:#2a3440;--txt:#e5eaf0;--dim:#9aa7b4;--blue:#3b82f6;--red:#ef4444;--green:#22c55e;--amber:#f59e0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 24px 60px}h1{font-size:24px;margin:0}h2{font-size:18px;margin:0 0 4px}p{margin:4px 0 12px;color:var(--dim)}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+.card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+label{display:block;font-size:13px;color:var(--dim);flex:1 1 180px}input,select{display:block;width:100%;margin-top:4px;padding:10px 12px;font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+button{font:inherit;font-weight:600;padding:10px 16px;border:0;border-radius:8px;background:#2a3440;color:var(--txt);cursor:pointer}button.go{background:#2563eb;color:#fff}button.bad{color:#fca5a5}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}.p{display:flex;gap:20px;justify-content:space-between;align-items:center;flex-wrap:wrap}.p+.p{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.msg{margin-top:12px;min-height:22px}.err{color:#fca5a5}.good{color:#86efac}.warn{color:#fcd34d}
+progress{width:100%;height:14px;margin-top:10px;accent-color:var(--blue)}.ports button{display:block;width:100%;text-align:left;margin-top:8px}[hidden]{display:none!important}ol{margin:8px 0 14px;padding-left:20px;color:var(--dim)}
+.link{background:none;padding:0;font-size:16px;text-align:left;text-decoration:underline;text-underline-offset:3px}#pages label{flex:0 1 135px}#pages input[type=number]{width:100%}#pages .check{margin-bottom:4px;color:var(--txt)}
+.check{display:flex;align-items:center;gap:8px;flex:none}.check input{width:auto;margin:0}
+</style></head><body><main>
+<header><div><h1>Printer Screens <small id="ver" style="font-size:14px;font-weight:400;color:var(--dim)"></small></h1><p id="status" style="margin:0"></p></div>
+<div class="row"><label class="check"><input type="checkbox" id="startup">Start with this computer (keeps screens working after a restart)</label>
+<label style="flex:none">Temperatures<select id="unit"><option value="C">°C</option><option value="F">°F</option></select></label></div></header>
+
+<section class="card" id="alert" role="alert" style="border:1px solid var(--amber)" hidden><h2 id="alertTitle"></h2><p id="alertText"></p><div class="acts"><button class="go" id="alertBtn"></button></div><div class="msg" id="alertMsg" role="status"></div></section>
+<section class="card"><h2>Your printers</h2><div id="list"></div></section>
+
+<section class="card"><h2>Pages on the screens</h2><p>Screens rotate through these. Pages with nothing to show, such as a camera your printer doesn't have, are skipped.</p><div class="row" id="pages"></div><div class="msg" id="pagesMsg" role="status"></div></section>
+
+<section class="card"><h2 id="formTitle">Add a printer</h2>
+<p>Works with the Snapmaker U1 and other printers that run Klipper with Moonraker.</p>
+<form id="form"><div class="row">
+<label>Name shown on the screen<input id="name" maxlength="24" required placeholder="Printer 1"></label>
+<label>Printer IP address<input id="host" required placeholder="192.168.1.86" autocomplete="off"></label>
+<label style="flex:0 1 110px">Port<input id="port" type="number" min="1" max="65535" value="7125" required></label>
+<label>API key (only if your printer needs one)<input id="apiKey" type="password" autocomplete="off"></label></div>
+<div class="acts" style="margin-top:14px"><button class="go" id="saveBtn">Test and add</button><button type="button" id="cancelEdit" hidden>Cancel</button></div><div class="msg" id="formMsg" role="status"></div></form></section>
+
+<section class="card" id="setup" hidden><h2 id="setupTitle"></h2>
+<ol><li>Plug the screen into this computer with a USB data cable.</li><li>Enter the Wi-Fi network the screen should use. It must be 2.4 GHz and the same network as this computer.</li><li>Click Install, then choose the screen's USB port.</li></ol>
+<form id="wifi"><div class="row"><label id="pickBox" hidden>Wi-Fi network<select id="ssidPick"></select></label>
+<label id="ssidBox">Wi-Fi network name<input id="ssid" maxlength="32" required autocomplete="off"></label>
+<div style="flex:1 1 180px"><label for="pass">Wi-Fi password</label><div style="display:flex;gap:8px;margin-top:4px"><input id="pass" type="password" maxlength="63" autocomplete="off" spellcheck="false" style="margin:0;flex:1;min-width:0"><button type="button" id="showPass" aria-controls="pass" aria-pressed="false" style="min-width:74px">Show</button></div></div></div>
+<p id="wifiNote" style="margin-top:8px"></p>
+<p>The password is sent to the screen over USB. It isn't saved on this computer.</p>
+<p class="warn" id="modelWarn">This version is only for 5" 800x480 ESP32-S3 screens with the CrowPanel 5.0 wiring. Installing replaces everything on the screen.</p>
+<div class="acts"><button class="go" id="install">Install</button><button type="button" id="wifiOnly">Only change Wi-Fi settings</button><button type="button" id="rescan">Refresh Wi-Fi list</button><button type="button" id="closeSetup">Close</button></div></form>
+<div class="ports" id="ports" hidden></div><progress id="bar" max="100" value="0" hidden></progress><div class="msg" id="setupMsg" role="status"></div></section>
+</main><script src="ui.js"></script></body></html>
