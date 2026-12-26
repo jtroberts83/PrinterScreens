@@ -1,5 +1,5 @@
 // Printer Screens' Settings tab (#/settings) for the Print Monitor: each printer's camera, the final photo, temperatures
-// and Windows alerts. Printers themselves are added, renamed and removed on the Screens tab. Saved by the app
+// Windows alerts and updates. Printers themselves are added, renamed and removed on the Screens tab. Saved by the app
 // (main.js: mon-save) in its config.json under "monitor".
 (function () {
   'use strict';
@@ -61,9 +61,27 @@
           </div>
           <p class="muted small" style="margin:0">Alerts need Printer Screens running. Closing the window keeps it in the tray (by the clock), so it keeps watching.</p>
         </section>
+        <section class="card pmcard">
+          <h3>Updates</h3>
+          <div class="pmact"><button type="button" class="btn" id="pmUpdCheck">Check for updates</button><span class="small pmstatus" id="pmUpdMsg"></span></div>
+          <label class="check" style="margin-top:10px"><input type="checkbox" id="pmAutoUpd"> Check automatically when the app starts and once a day</label>
+          <p class="muted small" style="margin:0" id="pmUpdNote"></p>
+        </section>
         <div class="pmsave"><span class="grow small pmstatus" id="pmSaveMsg"></span><button type="button" class="btn primary" id="pmSave">Save settings</button></div>
       </div>`;
       $$('[data-row]').forEach(sync);
+      updates();
+    }
+    // the Updates section saves on its own (not with the Save button)
+    async function updates() {
+      try {
+        const u = await api.updateSettings();
+        $('#pmAutoUpd').checked = u.autoUpdate;
+        $('#pmUpdNote').textContent = `You have version ${u.version}. ` + (!u.supported ? 'Updates are only installed by the released app.'
+          : u.canInstall ? 'Updates download from GitHub, are checked against the release\u2019s virus-scan checksums, install into this same folder and restart the app. Your printers and settings are kept.'
+          : 'This copy is in an older-style folder, so it can\u2019t update itself: download the new version once from the release page; after that, updates install themselves.')
+          + (u.lastCheck ? ` Last checked ${new Date(u.lastCheck).toLocaleString()}.` : '');
+      } catch { /* an older main process */ }
     }
     function collect() {
       const cameras = {};
@@ -76,8 +94,9 @@
     }
     const status = (q, text, kind = '') => { const s = typeof q === 'string' ? $(q) : q; if (s) { s.textContent = text; s.className = 'small pmstatus ' + kind; } };
 
-    el.addEventListener('input', () => { dirty = true; status('#pmSaveMsg', 'Not saved yet.', 'warn'); });
+    el.addEventListener('input', (e) => { if (e.target.id === 'pmAutoUpd') return; dirty = true; status('#pmSaveMsg', 'Not saved yet.', 'warn'); });
     el.addEventListener('change', (e) => {
+      if (e.target.id === 'pmAutoUpd') { api.setAutoUpdate(e.target.checked).then(() => status('#pmUpdMsg', e.target.checked ? 'Automatic checks on.' : 'Automatic checks off.', 'good')).catch(() => {}); return; }
       dirty = true; status('#pmSaveMsg', 'Not saved yet.', 'warn');
       const r = e.target.closest('[data-row]'); if (r) sync(r);
       if (e.target.id === 'pmAlerts') $('#pmEvents').hidden = !e.target.checked;
@@ -101,6 +120,16 @@
         status('#pmTestMsg', 'Sending…');
         try { if (dirty) await save(); const it = await api.testAlert(); const res = Object.values(it.results || {}); status('#pmTestMsg', res.length ? (res.every((v) => v === 'ok') ? 'Sent. Look by the clock.' : res.join(' ')) : 'Turn on notifications and save first.', res.every((v) => v === 'ok') ? 'good' : 'bad'); }
         catch (err) { status('#pmTestMsg', err.message, 'bad'); }
+        return;
+      }
+      if (e.target.id === 'pmUpdCheck') {
+        status('#pmUpdMsg', 'Checking\u2026');
+        try {
+          const info = await api.updateCheck();
+          status('#pmUpdMsg', info.available ? `Version ${info.latest} is available.` : `You have the newest version (${info.current}).`, info.available ? 'warn' : 'good');
+          if (info.available && window.PSUpdate) window.PSUpdate.show(info);
+          updates();
+        } catch (err) { status('#pmUpdMsg', `Couldn\u2019t check: ${err.message}`, 'bad'); }
         return;
       }
       if (e.target.id === 'pmSave') await save();

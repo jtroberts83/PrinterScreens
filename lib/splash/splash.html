@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Printer Screens</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; cursor: default; }
+  body { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+
+  /* the card, with room around it for its shadow (the window itself is transparent) */
+  .card {
+    position: absolute; inset: 22px; border-radius: 14px; overflow: hidden; color: #fff;
+    background:
+      radial-gradient(120% 90% at 88% 105%, rgba(59,130,246,.30), transparent 55%),
+      radial-gradient(70% 70% at 72% 38%, rgba(59,130,246,.16), transparent 70%),
+      linear-gradient(135deg, #0B0F14 0%, #0e141b 50%, #121a23 100%);
+    box-shadow: 0 18px 48px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.07);
+    opacity: 0; transform: scale(.985); transition: opacity .45s ease, transform .6s cubic-bezier(.2,.8,.2,1);
+  }
+  body.in .card { opacity: 1; transform: none; }
+  body.out .card { opacity: 0; transform: scale(1.01); transition: opacity .38s ease, transform .38s ease; }
+
+  .grid { position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(139,152,165,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(139,152,165,.05) 1px, transparent 1px);
+    background-size: 22px 22px; -webkit-mask-image: linear-gradient(90deg, transparent 22%, #000 64%); }
+  .sheen { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 30%); pointer-events: none; }
+
+  /* the art: a touchscreen whose dashboard boots, tilted a little in 3D */
+  .art { position: absolute; right: 24px; top: 12px; width: 300px; height: 256px; perspective: 800px; }
+  .art svg { width: 100%; height: 100%; overflow: visible; transform: rotateY(-15deg) rotateX(5deg); transform-origin: 40% 50%; }
+  .art text { font-family: inherit; font-variant-numeric: tabular-nums; }
+
+  .text { position: absolute; left: 44px; top: 38px; width: 320px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand img { width: 38px; height: 38px; flex: none; border-radius: 9px; filter: drop-shadow(0 4px 10px rgba(59,130,246,.45)); }
+  .eyebrow { font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: #8B98A5; font-weight: 600; }
+  h1 { margin-top: 24px; font-size: 36px; line-height: 1.05; font-weight: 300; letter-spacing: -.01em; }
+  h1 b { display: block; font-weight: 650; letter-spacing: -.015em;
+    background: linear-gradient(90deg, #3B82F6, #7fb2ff 60%, #e3eeff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tag { margin-top: 12px; font-size: 13px; color: #8B98A5; }
+  .ver { margin-top: 16px; font-size: 11.5px; color: #5d6976; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+
+  .foot { position: absolute; left: 44px; right: 40px; bottom: 20px; }
+  .status { font-size: 12px; color: #8B98A5; height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { position: relative; margin-top: 9px; height: 2px; border-radius: 2px; background: rgba(139,152,165,.14); overflow: hidden; }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 4%; border-radius: 2px;
+    background: linear-gradient(90deg, #1d4ed8, #3B82F6, #9cc3ff); box-shadow: 0 0 10px rgba(59,130,246,.55);
+    transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .shim { position: absolute; top: 0; bottom: 0; width: 30%; left: -30%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: shim 1.6s ease-in-out infinite; }
+  @keyframes shim { to { left: 100%; } }
+  .credits { margin-top: 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; font-size: 10.5px; line-height: 1.55; color: #5d6976; }
+  .credits span { white-space: nowrap; }
+  .credits b { color: #8B98A5; font-weight: 600; letter-spacing: .03em; }
+  .credits img { width: 84px; height: auto; display: block; opacity: .95; }
+  @media (prefers-reduced-motion: reduce) { .shim { animation-duration: 3.6s; } .card { transition-duration: .8s; } }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="grid"></div>
+  <div class="art"><svg viewBox="0 0 300 256" aria-hidden="true">
+    <defs>
+      <filter id="blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="14"/></filter>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <linearGradient id="ringG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ff"/><stop offset="1" stop-color="#3B82F6"/></linearGradient>
+      <linearGradient id="sheenG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#cfe0ff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="camG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e2a38"/><stop offset="1" stop-color="#0f151c"/></linearGradient>
+      <clipPath id="scrClip"><rect x="40" y="44" width="220" height="136" rx="6"/></clipPath>
+    </defs>
+    <ellipse cx="150" cy="232" rx="92" ry="9" fill="#000" opacity=".45"/>
+    <rect id="halo" x="34" y="38" width="232" height="148" rx="16" fill="#3B82F6" filter="url(#blur)" opacity=".4"/>
+    <path d="M130 189 L170 189 L178 226 L122 226 Z" fill="#10161e"/>
+    <ellipse cx="150" cy="227" rx="54" ry="6" fill="#18202a" stroke="rgba(255,255,255,.06)"/>
+    <rect x="30" y="34" width="240" height="156" rx="14" fill="#151B23" stroke="rgba(255,255,255,.10)"/>
+    <rect x="40" y="44" width="220" height="136" rx="6" fill="#06090d"/>
+    <circle id="led" cx="150" cy="185" r="1.6" fill="#22C55E"/>
+    <g clip-path="url(#scrClip)">
+      <g id="ui" opacity="0">
+        <text x="50" y="59" font-size="8.5" fill="#8B98A5" font-weight="600" letter-spacing=".08em">U1 #1</text>
+        <rect id="pill" x="204" y="50" width="48" height="12" rx="6" fill="rgba(59,130,246,.18)"/>
+        <text id="pillT" x="228" y="58.6" font-size="6.6" font-weight="700" fill="#3B82F6" text-anchor="middle" letter-spacing=".1em">PRINTING</text>
+        <line x1="48" y1="67" x2="252" y2="67" stroke="rgba(255,255,255,.06)"/>
+        <circle cx="90" cy="114" r="30" fill="none" stroke="#1a222c" stroke-width="7"/>
+        <circle id="ring" cx="90" cy="114" r="30" fill="none" stroke="url(#ringG)" stroke-width="7" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="188.5" transform="rotate(-90 90 114)" filter="url(#glow)"/>
+        <text id="pct" x="90" y="119" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">0%</text>
+        <path id="check" d="M78 114 L87 123 L103 105" fill="none" stroke="#22C55E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="40" stroke-dashoffset="40" opacity="0"/>
+        <text x="90" y="160" font-size="7" fill="#8B98A5" text-anchor="middle">gear_box.gcode</text>
+        <text x="138" y="88" font-size="6.6" fill="#8B98A5" font-weight="600" letter-spacing=".14em">TIME LEFT</text>
+        <text id="time" x="137" y="108" font-size="19" font-weight="600" fill="#fff">1:23:45</text>
+        <text x="138" y="124" font-size="7.6" fill="#8B98A5">Finish <tspan fill="#fff" font-weight="600">4:12 PM</tspan></text>
+        <rect x="138" y="131" width="112" height="3" rx="1.5" fill="#1a222c"/>
+        <rect id="pbar" x="138" y="131" width="0" height="3" rx="1.5" fill="#3B82F6"/>
+        <text x="138" y="148" font-size="6" fill="#8B98A5" font-weight="600" letter-spacing=".14em">TOOLHEADS</text>
+        <circle id="act" cx="144" cy="161" r="8" fill="none" stroke="#fff" stroke-width="1.2" opacity="0"/>
+        <g id="dots"></g>
+        <rect x="210" y="142" width="42" height="28" rx="3" fill="url(#camG)" stroke="rgba(255,255,255,.08)"/>
+        <path d="M214 166 L224 156 L231 162 L238 153 L248 166 Z" fill="#26364a"/>
+        <circle id="rec" cx="246" cy="147" r="1.8" fill="#EF4444"/>
+        <text x="214" y="149" font-size="5" fill="#8B98A5" font-weight="700" letter-spacing=".1em">CAM</text>
+      </g>
+      <rect id="scan" x="40" y="44" width="220" height="30" fill="url(#sheenG)"/>
+      <rect id="crt" x="150" y="111" width="0" height="2" fill="#d6e6ff" opacity="0"/>
+    </g>
+  </svg></div>
+  <div class="sheen"></div>
+
+  <div class="text">
+    <div class="brand"><img src="data:image/png;base64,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" alt=""><div class="eyebrow">Klipper · Moonraker · U1</div></div>
+    <h1>Printer<b>Screens</b></h1>
+    <div class="tag">Live print status on every screen.</div>
+    <div class="ver" id="ver">Version</div>
+  </div>
+
+  <div class="foot">
+    <div class="status" id="status">Starting…</div>
+    <div class="bar"><div class="fill" id="fill"></div><div class="shim"></div></div>
+    <div class="credits">
+      <span>Created by Jamison · <b>JROBERTS ELEVATED DESIGNS</b><br>Free and open source (GPL-3.0) · github.com/jtroberts83</span>
+      <img src="data:image/png;base64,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" alt="JRoberts Elevated Designs">
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+const q = new URLSearchParams(location.search);
+document.getElementById('ver').textContent = 'Version ' + (q.get('v') || '').replace(/[^0-9A-Za-z.\-]/g, '');
+
+// The art: a printer touchscreen powers on (CRT-style), its dashboard boots -- progress ring fills, the time left
+// counts down, toolhead dots pop in -- then it shows DONE, powers off and starts again. It loops on its own,
+// independent of the real start-up progress.
+const NS = 'http://www.w3.org/2000/svg';
+const SPEED = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.45 : 1;   // slower, not removed
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const sstep = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
+const ease = (x) => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+const backOut = (x) => { const c = 1.9; return x <= 0 ? 0 : 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const f1 = (n) => n.toFixed(1);
+
+const ui = $('ui'), ring = $('ring'), pct = $('pct'), time = $('time'), pbar = $('pbar'), pill = $('pill'), pillT = $('pillT');
+const check = $('check'), act = $('act'), crt = $('crt'), scan = $('scan'), halo = $('halo'), rec = $('rec'), led = $('led');
+const COLS = ['#3B82F6', '#FF9F0A', '#22C55E', '#EF4444'];
+const dots = COLS.map((c, i) => {
+  const d = document.createElementNS(NS, 'circle');
+  d.setAttribute('cx', 144 + i * 16); d.setAttribute('cy', 161); d.setAttribute('r', 0); d.setAttribute('fill', c);
+  $('dots').appendChild(d); return d;
+});
+const CYC = 8.2, TOTAL = 5025;   // loop length (s); the pretend print's time left at 0 %
+let t0 = null;
+function frame(now) {
+  if (t0 === null) t0 = now;
+  const T = Math.max(0, now - t0) / 1000 * SPEED, t = T % CYC;
+  // power-on: a bright line opens across the screen, then the picture expands vertically
+  const w = 220 * sstep(0, .25, t), h = 2 + 134 * sstep(.25, .5, t);
+  crt.setAttribute('x', f1(150 - w / 2)); crt.setAttribute('width', f1(w));
+  crt.setAttribute('y', f1(112 - h / 2)); crt.setAttribute('height', f1(h));
+  crt.setAttribute('opacity', ((t < .5 ? 1 : clamp(1 - (t - .5) / .35)) * .95).toFixed(3));
+  const on = sstep(.4, .8, t) * (1 - sstep(7.6, 8.1, t));
+  ui.setAttribute('opacity', on.toFixed(3));
+  const p = ease(clamp((t - .9) / 5.4)), done = t > 6.35, ck = sstep(6.4, 6.8, t);
+  ring.setAttribute('stroke-dashoffset', f1(188.5 * (1 - p)));
+  ring.setAttribute('stroke', done ? '#22C55E' : 'url(#ringG)');
+  pbar.setAttribute('width', f1(112 * p)); pbar.setAttribute('fill', done ? '#22C55E' : '#3B82F6');
+  check.setAttribute('opacity', done ? 1 : 0); check.setAttribute('stroke-dashoffset', f1(40 * (1 - ck)));
+  pct.setAttribute('opacity', done ? (1 - ck).toFixed(2) : 1);
+  pct.textContent = Math.round(p * 100) + '%';
+  const s = Math.round(TOTAL * (1 - p));
+  time.textContent = done ? 'Done' : Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  time.setAttribute('fill', done ? '#22C55E' : '#fff');
+  pill.setAttribute('fill', done ? 'rgba(34,197,94,.18)' : 'rgba(59,130,246,.18)');
+  pillT.setAttribute('fill', done ? '#22C55E' : '#3B82F6'); pillT.textContent = done ? 'DONE' : 'PRINTING';
+  dots.forEach((d, i) => d.setAttribute('r', (5 * backOut(clamp((t - 1 - .18 * i) / .38))).toFixed(2)));
+  const ai = Math.floor(t / 1.3) % 4;   // the active toolhead moves around
+  act.setAttribute('cx', 144 + ai * 16); act.setAttribute('stroke', COLS[ai]);
+  act.setAttribute('opacity', (done ? 0 : sstep(1.6, 2, t) * (.6 + .4 * Math.sin(T * 6))).toFixed(2));
+  scan.setAttribute('y', f1(14 + ((T * 55) % 190)));
+  halo.setAttribute('opacity', ((.28 + .14 * Math.sin(T * 2.4)) * (.35 + .65 * on)).toFixed(3));
+  halo.setAttribute('fill', done ? '#22C55E' : '#3B82F6');
+  rec.setAttribute('opacity', Math.sin(T * 5) > 0 ? 1 : .2);
+  led.setAttribute('opacity', (.5 + .5 * Math.sin(T * 3)).toFixed(2));
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+requestAnimationFrame(() => document.body.classList.add('in'));
+
+// messages from the app while it starts: { label, pct } or { close: true }
+const st = $('status'), fill = $('fill');
+let lastLabel = '', changedAt = Date.now(), closing = false;
+window.splash = (m) => {
+  if (!m || typeof m !== 'object') return;
+  if (m.close) { closing = true; document.body.classList.add('out'); return; }
+  if (typeof m.label === 'string' && m.label !== lastLabel) { lastLabel = m.label; changedAt = Date.now(); st.textContent = m.label.slice(0, 140); }
+  if (Number.isFinite(m.pct)) fill.style.width = Math.max(4, Math.min(100, m.pct)) + '%';
+};
+// a step that takes a while (often the first start after an update, while Windows checks the new files): say it's
+// still going, so the app doesn't look stuck
+setInterval(() => {
+  if (closing || Date.now() - changedAt < 12000) return;
+  st.textContent = 'Still starting… the first start after an update can take up to a minute.';
+}, 1000);
+</script>
+</body>
+</html>

@@ -17,9 +17,10 @@ Works with printers that run **Klipper + Moonraker**, including the **Snapmaker 
 
 ## ⬇️ Download
 
-### **[Download the latest version here](https://github.com/jtroberts83/PrinterScreens/releases/latest)**
+### **[⬇️ Download Printer Screens for Windows](https://github.com/jtroberts83/PrinterScreens/releases/latest/download/PrinterScreens-win-x64.zip)**
 
-On that page, under **Assets**, click **`PrinterScreens-<version>-windows.zip`**.
+That link always gets the newest version: the file is **`PrinterScreens-win-x64.zip`**.
+(What's new in each version is on the [releases page](https://github.com/jtroberts83/PrinterScreens/releases).)
 
 - Windows 10 or 11 (64-bit).
 - Free. Nothing else to install: no Python, no Home Assistant, no ESPHome, no drivers for most screens.
@@ -68,10 +69,10 @@ Have a different ESP32 touchscreen? [Open an issue](https://github.com/jtroberts
 ### Step 1: Unzip and start the app
 
 1. Open your **Downloads** folder.
-2. **Right-click** `PrinterScreens-<version>-windows.zip` and choose **Extract All...**, then **Extract**.
-   Don't run the app from inside the zip.
-3. Open the new folder, then **`Printer Screens-win32-x64`**.
-4. Double-click **`Printer Screens.exe`**.
+2. **Right-click** `PrinterScreens-win-x64.zip` and choose **Extract All...**, then **Extract**.
+   Don't run the app from inside the zip. Tip: extract it somewhere you'll keep it, such as **Documents**.
+3. Open the new **`PrinterScreens-win-x64`** folder.
+4. Double-click **`Printer Screens.exe`** (the only program in that folder; the `app` folder beside it holds the rest).
 
 > **"Windows protected your PC"?** The app isn't signed with a paid certificate, so Windows warns about it.
 > Click **More info**, then **Run anyway**.
@@ -162,9 +163,13 @@ Also:
 
 ## 🔄 Updating
 
-**The app:** download the new zip from the [releases page](https://github.com/jtroberts83/PrinterScreens/releases/latest),
-extract it, and run the new `Printer Screens.exe`. It takes over from the old version automatically and keeps your
-printers and settings. You can delete the old folder afterwards.
+**The app updates itself.** When a new version is out, Printer Screens shows what's new and offers
+**Install and restart**. It downloads the update from GitHub, checks it against the release's virus-scanned checksum,
+installs it into the same folder and restarts, keeping your printers and settings. Because it's the same folder, Windows
+doesn't warn you again, and "Start with this computer" keeps working.
+- It checks when it starts and once a day. Turn that off, or check now, in **Settings → Updates**.
+- **Coming from 0.4.0 or older?** Those versions can't update themselves. Download the zip above once, extract it, and run it
+  (it takes over from the old copy and keeps your settings), then delete the old folder. From then on, updates are automatic.
 
 **The screens:** when a new app version has new screen firmware, an **Update screen** button appears next to the printer
 on the Screens tab. Click it; the screen updates itself over Wi-Fi in a minute or two. No USB needed.
@@ -204,6 +209,11 @@ See [SECURITY.md](SECURITY.md) to report a security problem.
   After changing the firmware: bump `fw_version`, run `make-boards.py`, build each YAML with ESPHome, copy `firmware.factory.bin` / `firmware.ota.bin`
   to `firmware/printer-screen-<id>.bin` / `.ota.bin`, and update `firmware/version.txt`.
 - **Develop:** `npm install`, `npm run build` (only after changing `ui/ui.src.js`), `npm test`, `npm start`. `PS_USER_DATA=<folder>` runs a copy with its own settings.
+- **Release:** `python tools/build_release.py --electron <Electron win32-x64, unzipped> --rcedit <rcedit.exe> --out <folder>` makes
+  `PrinterScreens-win-x64.zip` (a launcher plus `app\`, the layout the updater needs). Add a `## x.y.z` section to `CHANGELOG.md`
+  (the update window shows it), publish a GitHub release with the zip; the release workflow virus-scans it and attaches
+  `SHA256SUMS.txt`, and only then do installed copies offer the update (`lib/updater.js`).
+- **Splash screen:** `lib/splash/` (its own process, so it animates while the app starts; shown for at least 2.5 s).
 - Pull requests run tests, an ESPHome config check, CodeQL, dependency audits and a secret scan.
 
 ## License

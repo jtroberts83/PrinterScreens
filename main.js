@@ -1,4 +1,6 @@
 'use strict';
+// The splash screen runs as a second copy of this program (lib/splash/run.js), so it keeps animating while the app starts
+if (process.argv.includes('--ps-splash')) { require('./lib/splash/run'); return; }
 const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, protocol, Notification, shell, net } = require('electron');
 const fs = require('node:fs'); const path = require('node:path');
 const { Store, lanAddresses, bestAddress } = require('./lib/store');
@@ -8,6 +10,7 @@ const firewall = require('./lib/firewall');
 const wifi = require('./lib/wifi');
 const { MonitorHost } = require('./lib/monitor-host');
 const { BOARDS } = require('./lib/boards');
+const Updater = require('./lib/updater');
 
 // The window loads from app://ps/ (a secure origin of its own): the Print Monitor pages ask app://ps/api/monitor/...
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
@@ -31,12 +34,20 @@ let win, tray, store, server, monitor, serverError = null, quitting = false, cho
 const fwFile = (n) => path.join(__dirname, 'firmware', n), fwVersion = fs.readFileSync(fwFile('version.txt'), 'utf8').trim();
 const hidden = process.argv.includes('--hidden');
 const page = 'app://ps/ui/index.html';
+let Splash = null;   // the splash screen while the app starts (not when started hidden in the tray)
+const startupStep = (label, pct) => { if (Splash) Splash.status(label, pct); };
 
 function show(hash) {
   if (win) { win.show(); win.focus(); if (hash !== undefined) win.webContents.send('monitor-focus', hash); return; }
-  win = new BrowserWindow({ width: 1440, height: 920, minWidth: 820, minHeight: 600, backgroundColor: '#0b0f14', autoHideMenuBar: true, icon: path.join(__dirname, 'ui', 'icon.png'),
+  win = new BrowserWindow({ show: false, width: 1440, height: 920, minWidth: 820, minHeight: 600, backgroundColor: '#0b0f14', autoHideMenuBar: true, icon: path.join(__dirname, 'ui', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
   win.loadURL(page + (hash ? `#/${hash}` : ''));
+  // shown once it has drawn itself, and not before the splash has been up for its minimum time; then the splash goes
+  win.once('ready-to-show', async () => {
+    if (Splash) { startupStep('Ready', 100); await Splash.ready(); }
+    if (win) { win.show(); win.focus(); }
+    if (Splash) { const s = Splash; Splash = null; setTimeout(() => s.close(), 120); }
+  });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // Closing the window keeps the screens fed; Quit is in the tray menu
@@ -140,6 +151,13 @@ function registerIpc() {
   handle('mon-detect', async (id) => { const v = await monitor.detect(id); server.update(store.data); return v; });
   handle('mon-keepalive', (id) => monitor.keepalive(id));
   handle('mon-test-alert', () => monitor.testAlert());
+  // updates
+  handle('update-check', () => updateCheck());
+  handle('update-install', () => updateInstall());
+  handle('update-skip', (version) => { store.data.updateSkip = version ? String(version).slice(0, 20) : null; store.save(); return true; });
+  handle('update-settings', () => ({ version: VERSION, autoUpdate: store.data.autoUpdate !== false, lastCheck: store.data.updateLastCheck || 0,
+    canInstall: !!Updater.installLayout(process.execPath), supported: app.isPackaged, info: UPD.info, installing: UPD.installing }));
+  handle('update-auto', (on) => { store.data.autoUpdate = !!on; store.save(); return store.data.autoUpdate; });
   handle('firmware', (model) => { const b = BOARDS.find((x) => x.id === model && fs.existsSync(fwFile(`printer-screen-${x.id}.bin`))); if (!b) throw new Error('There is no firmware for that screen in this version.'); return new Uint8Array(fs.readFileSync(fwFile(`printer-screen-${b.id}.bin`))); });
 }
 
@@ -158,19 +176,66 @@ async function startServer(mayMove) {
   firewallOk = await firewall.check(store.data.port);
 }
 
+// ---------- updates from GitHub releases (lib/updater.js), installed in place ----------
+const UPD = { info: null, installing: false, launchChecked: false };
+const toWin = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+async function updateCheck({ auto = false } = {}) {
+  const info = await Updater.check({ fetch: (u, o) => net.fetch(u, o), current: VERSION });
+  store.data.updateLastCheck = Date.now(); store.save();
+  info.canInstall = !!Updater.installLayout(process.execPath);
+  info.skipped = !!info.available && store.data.updateSkip === info.latest;
+  UPD.info = info;
+  if (auto && info.available && !info.skipped) toWin('update-available', info);
+  return info;
+}
+// 20 s after start (once the app has settled), then once a day while it stays open. Not in a test copy or from source.
+function scheduleUpdateChecks() {
+  if (!app.isPackaged || process.env.PS_USER_DATA || process.env.PS_NO_UPDATE_CHECK) return;
+  const due = async () => {
+    if (store.data.autoUpdate === false || UPD.installing) return;
+    if (store.data.updateLastCheck && Date.now() - store.data.updateLastCheck < 23.5 * 3600e3 && UPD.launchChecked) return;
+    UPD.launchChecked = true;
+    await updateCheck({ auto: true }).catch((e) => logLine('update check failed: ' + e.message));
+  };
+  setTimeout(due, 20e3);
+  setInterval(due, 3600e3);
+}
+async function updateInstall() {
+  if (UPD.installing) throw new Error('Already updating.');
+  // ask GitHub again: an earlier check may name a release that has since been replaced by a newer one
+  const info = await updateCheck();
+  if (!info.available) throw new Error('You already have the newest version.');
+  toWin('update-progress', { stage: 'download', pct: 0, version: info.latest });
+  UPD.installing = true;
+  try {
+    const send = (stage, p) => toWin('update-progress', { stage, pct: Math.round(100 * p) });
+    const r = await Updater.install({ fetch: (u, o) => net.fetch(u, o), info, execPath: process.execPath, pid: process.pid, onProgress: send });
+    logLine(`update: installing ${info.latest} over ${VERSION}`);
+    send('restart', 1);
+    Updater.runHandOver(r.bat);
+    setTimeout(() => { quitting = true; app.quit(); }, 400);
+    return true;
+  } catch (e) { UPD.installing = false; logLine('update failed: ' + e.message); throw e; }
+}
+
 app.on('second-instance', (_e, _argv, _cwd, data) => { if (data && data.version && data.version !== VERSION) { quitting = true; app.quit(); } else show(); });
 app.on('before-quit', () => { quitting = true; if (server) server.close(); if (monitor) monitor.stop(); });
 app.on('window-all-closed', () => {});
 app.on('activate', () => show());
 becomeTheOne().then(async (yes) => {
   if (!yes) { quitting = true; app.exit(0); return; }
+  if (!hidden) Splash = require('./lib/splash').start({ version: VERSION, appPath: app.getAppPath(), isPackaged: app.isPackaged });
   await app.whenReady();
+  startupStep('Loading settings\u2026', 15);
+  Updater.cleanUp(process.execPath);
   try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(runFile(), JSON.stringify({ version: VERSION })); } catch { /* not important */ }
   store = new Store(app.getPath('userData'));
+  startupStep('Loading the screen firmware\u2026', 30);
   server = new ScreenServer(store.data); server.shrink = shrink;
   // every screen model's update, picked by what each screen says it is
   for (const b of BOARDS) { const f = fwFile(`printer-screen-${b.id}.ota.bin`); if (!fs.existsSync(f)) continue; const ota = fs.readFileSync(f); server.firmware[b.id] = { data: ota, md5: require('node:crypto').createHash('md5').update(ota).digest('hex') }; }
   server.onSeen = () => { if (!store.data.screenSeen) { store.data.screenSeen = true; store.save(); } };
+  startupStep('Starting the Print Monitor\u2026', 50);
   // the Print Monitor: watches every printer for the window, the final photos and the alerts, also from the tray
   monitor = new MonitorHost({ store, dataDir: path.join(app.getPath('userData'), 'monitor'), fetchFn: (u, o) => net.fetch(u, o), log: logLine,
     desktop: async (title, body, image) => {
@@ -192,12 +257,15 @@ becomeTheOne().then(async (yes) => {
     catch { return new Response('Not found', { status: 404 }); }
   });
   registerIpc(); applyStartup();
+  startupStep('Connecting to your printers\u2026', 70);
   monitor.reload().then(() => server.update(store.data));
+  startupStep('Starting the screen server\u2026', 85);
   const starting = startServer(!store.data.screenSeen);
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'ui', 'icon.png')).resize({ width: 18, height: 18 }));
   tray.setToolTip('Printer Screens');
   trayMenu();
   tray.on('click', () => show());
   if (!hidden) show();
+  scheduleUpdateChecks();
   await starting;
 });
