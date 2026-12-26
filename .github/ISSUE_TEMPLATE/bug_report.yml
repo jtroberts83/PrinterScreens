@@ -1,46 +1,83 @@
-name: Something isn't working
+name: Report a problem
 description: The app or a screen shows an error, crashes, or doesn't do what you expected.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! Please **don't paste Wi-Fi passwords, printer API keys** or other secrets here.
-  - type: textarea
-    id: what
-    attributes:
-      label: What happened?
-      description: What did you click, what did you expect, and what happened instead?
-      placeholder: I clicked "Install on a screen" and got the error "…"
-    validations:
-      required: true
-  - type: input
-    id: version
-    attributes:
-      label: App version
-      description: The version shown in the app, or the name of the zip you downloaded.
-      placeholder: "0.3.0"
+        Thanks for reporting! The more of this you fill in, the faster it can be fixed.
+        **Please don't paste Wi-Fi passwords, printer API keys or other secrets.** (Printer IP addresses on a home network are fine.)
   - type: dropdown
     id: where
     attributes:
       label: Where is the problem?
       options:
         - Setting up / installing a screen over USB
-        - A screen (what it shows or its buttons)
-        - Print Monitor
+        - A screen (what it shows, touch, its buttons)
+        - Screen keeps losing Wi-Fi or says "Waiting for computer"
+        - Adding a printer
+        - Print Monitor (All printers, a printer tab, cameras)
+        - Stats, Timelapses, Final photos or Toolhead health
+        - Windows notifications
+        - Updating the app
         - Something else
-  - type: input
-    id: hardware
+    validations:
+      required: true
+  - type: textarea
+    id: what
     attributes:
-      label: Screen and printer (optional)
-      placeholder: CrowPanel 5.0, Snapmaker U1
+      label: What happened?
+      description: What did you see? Copy any error message exactly.
+      placeholder: I clicked Install and got "Could not start the installer on that port…"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open the Screens tab
+        2. Click "Set up a screen" next to my printer
+        3. Choose screen type …, click Install
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings → Updates shows it (filled in for you when you use the app's "Report a problem" button).
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11
+  - type: input
+    id: screen
+    attributes:
+      label: Screen type (if it's about a screen)
+      description: As chosen in the app, and the screen's own version if the Screens tab shows one.
+      placeholder: Elecrow CrowPanel 5.0", screen version 0.2.3
+  - type: input
+    id: printer
+    attributes:
+      label: Printer
+      description: Make and model, and Klipper / Moonraker or firmware version if you know it.
+      placeholder: Snapmaker U1 (firmware 1.2.0)
   - type: textarea
     id: log
     attributes:
       label: Log (optional)
-      description: Paste or attach the log. Check it doesn't contain anything you'd rather not share.
+      description: |
+        The app's log is `monitor.log` in `%APPDATA%\Printer Screens` (paste that into File Explorer's address bar).
+        Attach it or paste the last part. Check it doesn't contain anything you'd rather not share.
+      render: text
   - type: textarea
-    id: screenshot
+    id: pictures
     attributes:
-      label: Screenshot or photo (optional)
-      description: Drag a screenshot or a photo of the screen here.
+      label: Screenshots or photos (optional)
+      description: Drag a screenshot of the app, or a photo of the screen, into this box.

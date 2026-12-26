@@ -108,6 +108,11 @@ function trayMenu() {
       { label: 'Open Printer Screens', click: () => show('') },
       ...(ps.length ? [{ type: 'separator' }, ...ps.map((p) => ({ label: line(p), click: () => show(`p/${p.id}`) }))] : []),
       { type: 'separator' }, { label: 'Screens', click: () => show('screens') },
+      { label: 'Help && feedback', submenu: [
+        { label: 'Report a problem\u2026', click: () => shell.openExternal(issueUrl('bug_report.yml')) },
+        { label: 'Request a screen\u2026', click: () => shell.openExternal(issueUrl('screen_request.yml')) },
+        { label: 'Suggest a feature\u2026', click: () => shell.openExternal(issueUrl('feature_request.yml')) },
+      ] },
       { label: 'Quit (screens will stop updating)', click: () => { quitting = true; app.quit(); } }]));
   }, 1000);
 }
@@ -155,7 +160,7 @@ function registerIpc() {
   handle('update-check', () => updateCheck());
   handle('update-install', () => updateInstall());
   handle('update-skip', (version) => { store.data.updateSkip = version ? String(version).slice(0, 20) : null; store.save(); return true; });
-  handle('update-settings', () => ({ version: VERSION, autoUpdate: store.data.autoUpdate !== false, lastCheck: store.data.updateLastCheck || 0,
+  handle('update-settings', () => ({ version: VERSION, os: windowsName(), autoUpdate: store.data.autoUpdate !== false, lastCheck: store.data.updateLastCheck || 0,
     canInstall: !!Updater.installLayout(process.execPath), supported: app.isPackaged, info: UPD.info, installing: UPD.installing }));
   handle('update-auto', (on) => { store.data.autoUpdate = !!on; store.save(); return store.data.autoUpdate; });
   handle('firmware', (model) => { const b = BOARDS.find((x) => x.id === model && fs.existsSync(fwFile(`printer-screen-${x.id}.bin`))); if (!b) throw new Error('There is no firmware for that screen in this version.'); return new Uint8Array(fs.readFileSync(fwFile(`printer-screen-${b.id}.bin`))); });
@@ -175,6 +180,15 @@ async function startServer(mayMove) {
   } catch (e) { server.http = null; serverError = e.code === 'EADDRINUSE' ? `Another program is using port ${store.data.port}, so screens can't connect.` : `Screens can't connect: ${e.message}`; }
   firewallOk = await firewall.check(store.data.port);
 }
+
+// "Windows 11 (10.0.26100)": for the bug report form, nothing more
+function windowsName() {
+  if (process.platform !== 'win32') return `${process.platform} ${require('node:os').release()}`;
+  const r = require('node:os').release(), build = Number(r.split('.')[2]) || 0;
+  return `Windows ${build >= 22000 ? 11 : 10} (${r})`;
+}
+const ISSUES = 'https://github.com/jtroberts83/PrinterScreens/issues/new?';
+const issueUrl = (template) => ISSUES + new URLSearchParams({ template, version: VERSION, ...(template === 'bug_report.yml' ? { windows: windowsName() } : {}) });
 
 // ---------- updates from GitHub releases (lib/updater.js), installed in place ----------
 const UPD = { info: null, installing: false, launchChecked: false };

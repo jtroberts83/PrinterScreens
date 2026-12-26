@@ -62,6 +62,7 @@
 <p>The password is sent to the screen over USB. It isn't saved on this computer.</p>
 <div class="row"><label style="flex:1 1 320px">Screen type<select id="board"></select></label></div>
 <p class="warn" id="modelWarn">Installing replaces everything on the screen.</p>
+<p class="muted" style="margin-top:4px">Don't see your screen? <a href="#" data-help="screen">Request it</a> and say which one you have.</p>
 <div class="acts"><button class="go" id="install">Install</button><button type="button" id="wifiOnly">Only change Wi-Fi settings</button><button type="button" id="rescan">Refresh Wi-Fi list</button><button type="button" id="closeSetup">Close</button></div></form>
 <div class="ports" id="ports" hidden></div><progress id="bar" max="100" value="0" hidden></progress><div class="msg" id="setupMsg" role="status"></div></section>
 </section>
@@ -73,6 +74,7 @@
   <script src="monitor/stats.js"></script>
   <script src="monitor/monitor.js"></script>
   <script src="monitor/ps-update.js"></script>
+  <script src="monitor/ps-help.js"></script>
   <script src="ui.js"></script>
 </body>
 </html>
