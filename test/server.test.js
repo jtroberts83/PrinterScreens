@@ -84,9 +84,14 @@ test('the Wi-Fi list keeps 2.4 GHz networks and copes with hidden, repeated and 
 
 test('updates need the key, are offered once, and page times are kept sane', async () => {
   const { pageSeconds } = require('../lib/server'); assert.deepEqual(pageSeconds({ home: 0, layers: 0, cam1: 2, cam2: 9999, tools: 'x' }), { home: 15, layers: 0, cam1: 5, cam2: 600, tools: 10, stats: 10 });
-  const key = 'a'.repeat(32), s = new ScreenServer({ unit: 'C', printers: [{ id: 'a1', key, name: 'X', host: '127.0.0.1', port: 9 }] }); s.firmware = { data: Buffer.from('new'), md5: 'm' };
+  const key = 'a'.repeat(32), s = new ScreenServer({ unit: 'C', printers: [{ id: 'a1', key, name: 'X', host: '127.0.0.1', port: 9 }] }); s.firmware = { crowpanel5: { data: Buffer.from('new'), md5: 'm' }, 'p4-7b': { data: Buffer.from('seven'), md5: 'n' } };
   const port = await s.listen(0, '127.0.0.1'), get = (k) => fetch(`http://127.0.0.1:${port}/screen/a1/fw/${k}.bin`).then((r) => r.status);
-  assert.equal(await get(key), 404); s.updates.add('a1'); assert.equal(await get('b'.repeat(32)), 404); assert.equal(await get(key), 200); assert.equal(await get(key), 404); s.close();
+  assert.equal(await get(key), 404); s.updates.add('a1'); assert.equal(await get('b'.repeat(32)), 404); assert.equal(await get(key), 200); assert.equal(await get(key), 404);
+  // a screen that says it is a 7B gets the 7B update, and camera pictures at its size
+  const st = await fetch(`http://127.0.0.1:${port}/screen/a1/state`, { headers: { 'X-Screen-Key': key, 'X-Screen-Model': 'p4-7b' } }); assert.equal(st.status, 200);
+  assert.equal(s.model('a1').w, 1024); s.updates.add('a1'); assert.equal((await s.payload(s.config.printers[0])).fw, 'n');
+  assert.equal(await fetch(`http://127.0.0.1:${port}/screen/a1/fw/${key}.bin`).then((r) => r.text()), 'seven');
+  assert.equal(s.model('nobody').id, 'crowpanel5'); s.close();
 });
 
 test('settings still reach a screen that restarts and puts noise on the USB line', async () => {

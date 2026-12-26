@@ -7,6 +7,7 @@ const { Moonraker } = require('./lib/moonraker');
 const firewall = require('./lib/firewall');
 const wifi = require('./lib/wifi');
 const { MonitorHost } = require('./lib/monitor-host');
+const { BOARDS } = require('./lib/boards');
 
 // The window loads from app://ps/ (a secure origin of its own): the Print Monitor pages ask app://ps/api/monitor/...
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
@@ -63,10 +64,10 @@ function openVirtual(id) {
   w.loadFile(path.join(__dirname, 'ui', 'screen.html'), { query: { id } });
 }
 // Camera pictures at the screen's size, filling it like the real one
-function shrink(jpeg) {
-  const img = nativeImage.createFromBuffer(jpeg); if (img.isEmpty()) return null; const { width: w, height: h } = img.getSize(), k = Math.max(800 / w, 480 / h);
+function shrink(jpeg, W = 800, H = 480) {
+  const img = nativeImage.createFromBuffer(jpeg); if (img.isEmpty()) return null; const { width: w, height: h } = img.getSize(), k = Math.max(W / w, H / h);
   const r = img.resize({ width: Math.ceil(w * k), height: Math.ceil(h * k), quality: 'good' }), z = r.getSize();
-  return r.crop({ x: Math.floor((z.width - 800) / 2), y: Math.floor((z.height - 480) / 2), width: 800, height: 480 }).toJPEG(72);
+  return r.crop({ x: Math.floor((z.width - W) / 2), y: Math.floor((z.height - H) / 2), width: W, height: H }).toJPEG(72);
 }
 
 ipcMain.on('pick-port', (_e, id) => { if (choosePort) { choosePort(String(id || '')); choosePort = null; } });
@@ -113,8 +114,8 @@ function registerIpc() {
   handle('set-pages', (p) => { store.data.pages = pageSeconds(p); store.save(); });
   handle('update-screen', (id) => { server.updates.add(find(id).id); });
   handle('state', () => ({
-    version: VERSION, unit: store.data.unit, port: store.data.port, serverError, firewallOk, pages: pageSeconds(store.data.pages), fwVersion, addresses: lanAddresses().map((a) => a.address), startup: store.data.startup,
-    printers: store.data.printers.map(({ key, apiKey, ...p }) => ({ ...p, hasKey: !!apiKey, live: server ? server.payload({ ...p, key }) : null, error: server ? server.printers.get(p.id).link.error : null, screenSeen: server ? server.seen.get(p.id) || 0 : 0, screenVersion: server ? server.versions.get(p.id) || '' : '', updating: server ? server.updates.has(p.id) : false })),
+    version: VERSION, unit: store.data.unit, port: store.data.port, serverError, firewallOk, pages: pageSeconds(store.data.pages), fwVersion, boards: BOARDS.filter((b) => fs.existsSync(fwFile(`printer-screen-${b.id}.bin`))).map(({ id, name, chip, tested, port }) => ({ id, name, chip, tested: !!tested, port: port || '' })), addresses: lanAddresses().map((a) => a.address), startup: store.data.startup,
+    printers: store.data.printers.map(({ key, apiKey, ...p }) => ({ ...p, hasKey: !!apiKey, live: server ? server.payload({ ...p, key }) : null, error: server ? server.printers.get(p.id).link.error : null, screenSeen: server ? server.seen.get(p.id) || 0 : 0, screenVersion: server ? server.versions.get(p.id) || '' : '', screenModel: server && server.models.has(p.id) ? server.model(p.id).name : '', updating: server ? server.updates.has(p.id) : false })),
     actionError: server ? server.lastActionError || null : null, now: Date.now(),
   }));
   handle('test-printer', (p) => Moonraker.test({ host: p.host, port: p.port, apiKey: p.apiKey }));
@@ -139,7 +140,7 @@ function registerIpc() {
   handle('mon-detect', async (id) => { const v = await monitor.detect(id); server.update(store.data); return v; });
   handle('mon-keepalive', (id) => monitor.keepalive(id));
   handle('mon-test-alert', () => monitor.testAlert());
-  handle('firmware', () => new Uint8Array(fs.readFileSync(path.join(__dirname, 'firmware', 'printer-screen-crowpanel5.bin'))));
+  handle('firmware', (model) => { const b = BOARDS.find((x) => x.id === model && fs.existsSync(fwFile(`printer-screen-${x.id}.bin`))); if (!b) throw new Error('There is no firmware for that screen in this version.'); return new Uint8Array(fs.readFileSync(fwFile(`printer-screen-${b.id}.bin`))); });
 }
 
 // On by default, or screens would go dark after a restart. Set on every launch, because the program's
@@ -167,7 +168,8 @@ becomeTheOne().then(async (yes) => {
   try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(runFile(), JSON.stringify({ version: VERSION })); } catch { /* not important */ }
   store = new Store(app.getPath('userData'));
   server = new ScreenServer(store.data); server.shrink = shrink;
-  const ota = fs.readFileSync(fwFile('printer-screen-crowpanel5.ota.bin')); server.firmware = { data: ota, md5: require('node:crypto').createHash('md5').update(ota).digest('hex') };
+  // every screen model's update, picked by what each screen says it is
+  for (const b of BOARDS) { const f = fwFile(`printer-screen-${b.id}.ota.bin`); if (!fs.existsSync(f)) continue; const ota = fs.readFileSync(f); server.firmware[b.id] = { data: ota, md5: require('node:crypto').createHash('md5').update(ota).digest('hex') }; }
   server.onSeen = () => { if (!store.data.screenSeen) { store.data.screenSeen = true; store.save(); } };
   // the Print Monitor: watches every printer for the window, the final photos and the alerts, also from the tray
   monitor = new MonitorHost({ store, dataDir: path.join(app.getPath('userData'), 'monitor'), fetchFn: (u, o) => net.fetch(u, o), log: logLine,

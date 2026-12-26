@@ -60,7 +60,8 @@
 <div style="flex:1 1 180px"><label for="pass">Wi-Fi password</label><div style="display:flex;gap:8px;margin-top:4px"><input id="pass" type="password" maxlength="63" autocomplete="off" spellcheck="false" style="margin:0;flex:1;min-width:0"><button type="button" id="showPass" aria-controls="pass" aria-pressed="false" style="min-width:74px">Show</button></div></div></div>
 <p id="wifiNote" style="margin-top:8px"></p>
 <p>The password is sent to the screen over USB. It isn't saved on this computer.</p>
-<p class="warn" id="modelWarn">This version is only for 5" 800x480 ESP32-S3 screens with the CrowPanel 5.0 wiring. Installing replaces everything on the screen.</p>
+<div class="row"><label style="flex:1 1 320px">Screen type<select id="board"></select></label></div>
+<p class="warn" id="modelWarn">Installing replaces everything on the screen.</p>
 <div class="acts"><button class="go" id="install">Install</button><button type="button" id="wifiOnly">Only change Wi-Fi settings</button><button type="button" id="rescan">Refresh Wi-Fi list</button><button type="button" id="closeSetup">Close</button></div></form>
 <div class="ports" id="ports" hidden></div><progress id="bar" max="100" value="0" hidden></progress><div class="msg" id="setupMsg" role="status"></div></section>
 </section>

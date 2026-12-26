@@ -1,20 +1,211 @@
-# Printer Screens 0.3
-Shows a 3D printer's status on a 5" 800x480 ESP32-S3 touchscreen (Elecrow CrowPanel 5.0 wiring), without Home Assistant.
-Works with printers that run Klipper with Moonraker, including the Snapmaker U1.
+# Printer Screens
 
-The app installs the firmware over USB, sends the screen its Wi-Fi settings, then stays in the system tray and feeds it.
-The window is also a Print Monitor for all your printers:
-- **All printers**: every printer side by side with its camera, progress, time left, when it finishes ("Today at 4:35 PM") and toolheads.
-- **One tab per printer**: live camera (second camera, flip, rotate), slicer picture and layer-by-layer preview, times, every
-  toolhead, bed, chamber, fans, speed, stat tiles, and pause / resume / cancel (each asks first).
-- **Timelapses**, **Final photos** (taken at 99 % while the print is still on the bed, kept on this computer),
-  **Toolhead health** (U1 toolchange retries and failures), **Stats** (lifetime totals, prints per day, print history).
-- **Screens**: add printers and set up the touchscreens. **Settings**: cameras, final photo, temperatures, Windows alerts.
+**A live status screen for your 3D printer, on a cheap ESP32 touchscreen. No Home Assistant, no cloud, no account.**
 
-Code:
-- `lib/moonraker.js` reads the printer for the screens. `lib/server.js` answers the screens. `ui/ui.src.js` is the Screens tab and USB installer.
-- `monitor/` and `ui/monitor/` are the Print Monitor from AI 3D Print Advisor Studio (same author); `lib/monitor-host.js` feeds it
-  Printer Screens' printer list. `ui/monitor/ps-settings.js` and `ui/monitor/stats.js` are this app's Settings and Stats tabs.
-- `firmware-source/printer-screen.yaml` is the firmware, built with ESPHome (only needed to change the firmware; the app ships the built file).
-- Develop: `npm install`, `npm run build` (only after changing `ui/ui.src.js`), `npm test`, `npm start`. `PS_USER_DATA=<folder>` runs a copy with its own settings.
-License: GPL-3.0-or-later. The firmware contains ESPHome runtime code (GPLv3). `node_modules/ws` is MIT.
+Printer Screens is a free Windows app. It puts the firmware on your touchscreen with one click over USB, then keeps
+the screen fed with your printer's progress, time left, camera and toolheads. It also gives you a **Print Monitor**
+on your PC that shows all your printers at once.
+
+Works with printers that run **Klipper + Moonraker**, including the **Snapmaker U1**.
+
+<p align="center">
+  <img src="docs/images/screen-home.png" width="49%" alt="The touchscreen's home page: print picture, progress, time remaining, when it finishes, and pause / resume / cancel">
+  <img src="docs/images/screen-camera.png" width="49%" alt="The touchscreen's camera page: live camera with percent done, time left and finish time">
+</p>
+
+---
+
+## ⬇️ Download
+
+### **[Download the latest version here](https://github.com/jtroberts83/PrinterScreens/releases/latest)**
+
+On that page, under **Assets**, click **`PrinterScreens-<version>-windows.zip`**.
+
+- Windows 10 or 11 (64-bit).
+- Free. Nothing else to install: no Python, no Home Assistant, no ESPHome, no drivers for most screens.
+
+---
+
+## ✅ What you need
+
+1. **A supported touchscreen** (see the [list below](#-supported-screens)).
+2. **A printer running Klipper with Moonraker** (Snapmaker U1, Voron, Sovol, Creality K-series with Klipper, and so on).
+3. **A USB data cable** for the screen. Some cables only charge; if the screen isn't found, try another cable.
+4. **A 2.4 GHz Wi-Fi network.** The screen and your PC must be on the same network.
+5. **A Windows PC that stays on** while you want the screen to update. The app feeds the screen from the PC.
+
+---
+
+## 🖥️ Supported screens
+
+Choose your screen in the app when you set it up. Each screen gets firmware made for it.
+
+| Screen | Chip | Size | Status |
+|---|---|---|---|
+| **Elecrow CrowPanel 5.0"** | ESP32-S3 | 800 x 480 | ✅ Tested |
+| Sunton / Guition **ESP32-8048S050** (5") | ESP32-S3 | 800 x 480 | 🧪 Untested |
+| Sunton / Guition **ESP32-8048S070** (7") | ESP32-S3 | 800 x 480 | 🧪 Untested |
+| Waveshare **ESP32-S3-Touch-LCD-4.3** | ESP32-S3 | 800 x 480 | 🧪 Untested |
+| Waveshare **ESP32-S3-Touch-LCD-7** | ESP32-S3 | 800 x 480 | 🧪 Untested |
+| Waveshare **ESP32-S3-Touch-LCD-5B** | ESP32-S3 | 1024 x 600 | 🧪 Untested |
+| Guition **JC1060P470** and **JC1060P470 V2** (7") | ESP32-P4 + C6 | 1024 x 600 | 🧪 Untested |
+| Waveshare **ESP32-P4-WIFI6-Touch-LCD-7B** (7") | ESP32-P4 + C6 | 1024 x 600 | 🧪 Untested |
+
+- **Tested** means it has run on a real screen.
+- **Untested** screens use ESPHome's own display settings for that board, with touch and backlight pins from the maker's pin map.
+  They should work, but nobody has confirmed it yet. If yours works (or doesn't), please
+  [open an issue](https://github.com/jtroberts83/PrinterScreens/issues) and say which screen you have.
+- **Waveshare boards with two USB ports:** plug into the port labelled **UART** or **USB TO UART**.
+- **Guition JC1060P470:** look at the label on the back. If it says **V2**, choose the V2 entry.
+- **Not supported:** tiny ESP32-C3 / C6 screens (about 1.5"-2"). They don't have the memory (PSRAM) for the pages and camera pictures.
+
+Have a different ESP32 touchscreen? [Open an issue](https://github.com/jtroberts83/PrinterScreens/issues) with its name and a link.
+
+---
+
+## 🚀 Install and set up (about 5 minutes)
+
+### Step 1: Unzip and start the app
+
+1. Open your **Downloads** folder.
+2. **Right-click** `PrinterScreens-<version>-windows.zip` and choose **Extract All...**, then **Extract**.
+   Don't run the app from inside the zip.
+3. Open the new folder, then **`Printer Screens-win32-x64`**.
+4. Double-click **`Printer Screens.exe`**.
+
+> **"Windows protected your PC"?** The app isn't signed with a paid certificate, so Windows warns about it.
+> Click **More info**, then **Run anyway**.
+>
+> **Windows Firewall asks about Printer Screens?** Tick **Private networks** and click **Allow**. The screens need it to
+> reach your PC. If you missed it, the app shows an **Allow screens to connect** button at the top.
+
+### Step 2: Add your printer
+
+1. Click the **Screens** tab at the top.
+2. Under **Add a printer**, fill in:
+   - **Name shown on the screen**, for example `Snapmaker U1`.
+   - **Printer IP address**: the same address you type in your browser for Mainsail / Fluidd / the printer's web page.
+   - **Port**: leave it at `7125` unless you changed it.
+   - **API key**: leave it empty unless your printer asks for one.
+3. Click **Test and add**.
+
+### Step 3: Put Printer Screens on the touchscreen
+
+1. Plug the touchscreen into your PC with the USB data cable.
+2. Next to your printer, click **Set up a screen**.
+3. Choose your **Wi-Fi network** and type its **password**.
+4. Choose your **Screen type**.
+5. Click **Install**, then click the screen's USB port in the list that appears.
+   Not sure which one? Unplug the screen and see which one disappears.
+6. Wait about a minute. Don't unplug the screen while it installs.
+7. When the app says **Done. The screen is connected**, unplug the screen and power it from any USB phone charger.
+
+<p align="center"><img src="docs/images/app-setup-screen.png" width="80%" alt="Setting up a screen: Wi-Fi network, password, screen type and the Install button"></p>
+
+### Step 4: Leave the app running
+
+- Closing the window keeps the app running in the **system tray** (near the clock). The screens keep working.
+- Tick **Start with this computer** on the Screens tab, so the screens come back after your PC restarts.
+- To quit for real: right-click the tray icon and choose **Quit**.
+
+That's it. 🎉
+
+---
+
+## 📺 What the touchscreen shows
+
+The screen rotates through these pages (you choose which ones and for how long on the Screens tab). Tap the picture to skip to the next page.
+
+| | |
+|---|---|
+| ![Home page](docs/images/screen-home.png) | **Home**: the print's picture, progress, time remaining, time elapsed, **when it finishes** ("Today 4:48 AM"), temperatures, speed, fan, layer, and **Pause / Resume / Cancel** (each asks "are you sure?" first). |
+| ![Camera page](docs/images/screen-camera.png) | **Camera 1 / Camera 2**: the printer's camera, with percent done, time left and the finish time. |
+| ![Toolheads page](docs/images/screen-toolheads.png) | **Toolheads**: each toolhead's filament, colour and temperature, with the active one highlighted. |
+| ![Stats page](docs/images/screen-stats.png) | **Stats**: lifetime jobs, filament and print time, plus toolchange health for multi-tool printers like the U1. |
+
+There's also a **Layers** page that draws the print layer by layer as it goes.
+Click **View screen** next to a printer to see exactly what its screen shows, right on your PC.
+
+---
+
+## 📊 The Print Monitor (on your PC)
+
+The app window is a full dashboard for every printer you add.
+
+**All printers**: every printer side by side, with live camera, progress, time left, finish time and toolheads.
+
+![All printers](docs/images/app-all-printers.png)
+
+**One tab per printer**: big camera view, slicer picture, countdown, start / end times, every toolhead's temperature and
+filament, fans, speed, and pause / resume / cancel.
+
+![One printer](docs/images/app-printer-tab.png)
+
+**Stats**: lifetime totals, each printer's numbers, print hours per day for the last 30 days, and the full print history.
+
+![Stats](docs/images/app-stats.png)
+
+**Timelapses**: watch or download each printer's timelapse videos.
+
+![Timelapses](docs/images/app-timelapses.png)
+
+**Toolhead health** (Snapmaker U1): toolchange retries and failures per toolhead, so you can spot a dirty dock or worn part before a print fails.
+
+![Toolhead health](docs/images/app-toolhead-health.png)
+
+Also:
+- **Final photos**: a photo of every print at 99 %, while the part is still on the bed, kept on your PC.
+- **Windows notifications** when a print starts, finishes, pauses, fails or is cancelled (turn them on in **Settings**, pick which ones).
+- **Settings**: cameras, final photo, temperature units (°F / °C), safe bed temperature, notifications.
+
+---
+
+## 🔄 Updating
+
+**The app:** download the new zip from the [releases page](https://github.com/jtroberts83/PrinterScreens/releases/latest),
+extract it, and run the new `Printer Screens.exe`. It takes over from the old version automatically and keeps your
+printers and settings. You can delete the old folder afterwards.
+
+**The screens:** when a new app version has new screen firmware, an **Update screen** button appears next to the printer
+on the Screens tab. Click it; the screen updates itself over Wi-Fi in a minute or two. No USB needed.
+
+---
+
+## 🛠️ Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| The screen isn't in the USB port list | Try another cable (some only charge). On Waveshare boards use the **UART** port. If it still doesn't show, install the CH340 USB driver (most 5" and 7" boards use that chip). |
+| The port is listed but won't open | Close other programs that use it (Arduino IDE, Cura, slicers with USB printing), then try again. |
+| "Could not start the installer on that port" | Hold the **BOOT** button on the screen, click **Install** again, and let go once installing starts. |
+| The screen says **Connecting to Wi-Fi** | The Wi-Fi name or password is wrong, or the network is 5 GHz only. Click **Set up a screen** and use **Only change Wi-Fi settings**. |
+| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. |
+| "That device is a ..., but the ... has an ..." | The wrong **Screen type** is chosen. Pick the one that matches your screen. Nothing was changed. |
+| The picture or touch is wrong on an untested screen | Please [open an issue](https://github.com/jtroberts83/PrinterScreens/issues) with your exact screen model and a photo. |
+| Test and add fails | Check the IP address in your browser first (`http://<ip>`), and that the port is 7125. |
+
+---
+
+## 🔒 Privacy
+
+Everything stays on your network. The app talks only to your printers and your screens. There is no cloud service,
+no account, and no tracking. Your Wi-Fi password goes to the screen over USB and isn't saved on the PC.
+See [SECURITY.md](SECURITY.md) to report a security problem.
+
+---
+
+## 👩‍💻 For developers
+
+- `lib/moonraker.js` reads the printer for the screens. `lib/server.js` answers the screens. `ui/ui.src.js` is the Screens tab and the USB installer (`ui/ui.js` is its bundle).
+- `monitor/` and `ui/monitor/` are the Print Monitor (from AI 3D Print Advisor Studio, same author); `lib/monitor-host.js` feeds it the printer list.
+  `ui/monitor/ps-settings.js` and `ui/monitor/stats.js` are this app's Settings and Stats tabs.
+- **Firmware:** `firmware-source/printer-screen.yaml` is the firmware (ESPHome + LVGL), written for the CrowPanel.
+  `firmware-source/make-boards.py` makes every other screen's YAML from it (scaled to its size, with its own hardware), and `lib/boards.js` lists the screens.
+  After changing the firmware: bump `fw_version`, run `make-boards.py`, build each YAML with ESPHome, copy `firmware.factory.bin` / `firmware.ota.bin`
+  to `firmware/printer-screen-<id>.bin` / `.ota.bin`, and update `firmware/version.txt`.
+- **Develop:** `npm install`, `npm run build` (only after changing `ui/ui.src.js`), `npm test`, `npm start`. `PS_USER_DATA=<folder>` runs a copy with its own settings.
+- Pull requests run tests, an ESPHome config check, CodeQL, dependency audits and a secret scan.
+
+## License
+
+GPL-3.0-or-later. The firmware contains ESPHome runtime code (GPLv3). `node_modules/ws` is MIT.
