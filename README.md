@@ -158,7 +158,7 @@ Also:
 - **Final photos**: a photo of every print at 99 %, while the part is still on the bed, kept on your PC.
 - **Windows notifications** when a print starts, finishes, pauses, fails or is cancelled (turn them on in **Settings**, pick which ones).
 - **Settings**: cameras, final photo, temperature units (°F / °C), safe bed temperature, notifications.
-- **Zoom** any tab with **Ctrl +** / **Ctrl -** (or Ctrl + mouse wheel, **Ctrl 0** to reset); each tab remembers its own zoom.
+- **Zoom** any tab with **Ctrl +** / **Ctrl -** (or Ctrl + mouse wheel, **Ctrl 0** to reset); each tab remembers its own zoom (only the content zooms; the tab bar stays put).
 - The window reopens on the same monitor, in the same place and size, as when you last closed it.
 
 ---

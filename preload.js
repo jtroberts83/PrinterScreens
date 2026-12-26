@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('advisor', {
   onUpdateAvailable: (cb) => ipcRenderer.on('update-available', (_e, info) => cb(info)),
   onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, p) => cb(p)),
   // zoom per tab (main.js): 'in', 'out' or a factor; onZoom shows the badge
-  zoom: (z) => ipcRenderer.invoke('zoom-set', z), onZoom: (cb) => ipcRenderer.on('zoom', (_e, z) => cb(z)), saveSettings: ask('mon-save'), detectCamera: ask('mon-detect'), keepalive: ask('mon-keepalive'), testAlert: ask('mon-test-alert'),
+  zoom: (z) => ipcRenderer.invoke('zoom-set', z), onZoom: (cb) => ipcRenderer.on('zoom', (_e, z) => cb(z)),
+  onZoomApply: (cb) => ipcRenderer.on('zoom-apply', (_e, z) => cb(z)), saveSettings: ask('mon-save'), detectCamera: ask('mon-detect'), keepalive: ask('mon-keepalive'), testAlert: ask('mon-test-alert'),
   printerScreens: true,
 });
