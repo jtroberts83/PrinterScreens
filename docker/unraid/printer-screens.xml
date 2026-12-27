@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>printer-screens</Name>
+  <Repository>ghcr.io/jtroberts83/printerscreens:latest</Repository>
+  <Registry>https://github.com/jtroberts83/PrinterScreens/pkgs/container/printerscreens</Registry>
+  <Network>host</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/jtroberts83/PrinterScreens/issues</Support>
+  <Project>https://github.com/jtroberts83/PrinterScreens</Project>
+  <Overview>Printer Screens feeds ESP32 touchscreens that show your 3D printers' status (Snapmaker U1 and other Klipper / Moonraker printers), and runs the Print Monitor web page: every printer's print, camera, timelapses, final photos and stats. No Home Assistant needed.&#xD;
+&#xD;
+Use Host networking (the default here): the screens must reach this server on your home network, and "Find printers" scans that network. Installing a screen over USB needs Chrome or Edge with the page opened at http://localhost or over HTTPS (see the Docker guide).</Overview>
+  <Category>HomeAutomation: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/jtroberts83/PrinterScreens/main/docker/unraid/printer-screens.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/jtroberts83/PrinterScreens/main/ui/icon.png</Icon>
+  <ExtraParams>--user 99:100</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>Docs: https://github.com/jtroberts83/PrinterScreens/blob/main/docs/docker.md</Requires>
+  <Config Name="Data folder" Target="/data" Default="/mnt/user/appdata/printer-screens" Mode="rw" Description="Settings, the log and final photos. Keep it when updating." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/printer-screens</Config>
+  <Config Name="Web page port" Target="PS_WEB_PORT" Default="8080" Mode="" Description="The port of the web page (with Host networking this is the port on the server). Change it if 8080 is already used." Type="Variable" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Screens port" Target="PS_SCREEN_PORT" Default="47865" Mode="" Description="Where the screens connect. If you change it, set up each screen again (&quot;Only change Wi-Fi settings&quot;)." Type="Variable" Display="advanced" Required="false" Mask="false">47865</Config>
+  <Config Name="Web page password" Target="PS_WEB_PASSWORD" Default="" Mode="" Description="Optional. If set, the web page asks for it (any user name). The screens never need it." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Address screens use" Target="PS_ADVERTISE_HOST" Default="" Mode="" Description="Only for Bridge networking: this server's LAN address (for example 192.168.1.50). Leave empty with Host networking." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Time zone" Target="TZ" Default="America/Chicago" Mode="" Description="Your time zone, for the times shown on screens and in alerts." Type="Variable" Display="always" Required="false" Mask="false">America/Chicago</Config>
+</Container>
