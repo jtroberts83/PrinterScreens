@@ -3,13 +3,9 @@
 if (process.argv.includes('--ps-splash')) { require('./lib/splash/run'); return; }
 const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, protocol, Notification, shell, net, screen } = require('electron');
 const fs = require('node:fs'); const path = require('node:path');
-const { Store, lanAddresses, bestAddress } = require('./lib/store');
-const { ScreenServer, pageSeconds } = require('./lib/server');
-const { Moonraker } = require('./lib/moonraker');
+const { createCore } = require('./lib/core');
 const firewall = require('./lib/firewall');
 const wifi = require('./lib/wifi');
-const { MonitorHost } = require('./lib/monitor-host');
-const { BOARDS } = require('./lib/boards');
 const Updater = require('./lib/updater');
 const WinState = require('./lib/window-state');
 
@@ -31,8 +27,7 @@ async function becomeTheOne() {
   dialog.showMessageBoxSync({ type: 'warning', title: `Printer Screens ${VERSION}`, message: 'An older copy of Printer Screens is still running.', detail: `Right-click its icon in the system tray (near the clock, maybe behind the ^ arrow) and choose Quit. Then open version ${VERSION} again.`, buttons: ['OK'] });
   return false;
 }
-let win, tray, store, server, monitor, serverError = null, quitting = false, choosePort = null, firewallOk = null;
-const fwFile = (n) => path.join(__dirname, 'firmware', n), fwVersion = fs.readFileSync(fwFile('version.txt'), 'utf8').trim();
+let win, tray, core, store, server, monitor, quitting = false, choosePort = null;
 const hidden = process.argv.includes('--hidden');
 const page = 'app://ps/ui/index.html';
 let Splash = null;   // the splash screen while the app starts (not when started hidden in the tray)
@@ -134,13 +129,7 @@ function shrink(jpeg, W = 800, H = 480) {
 ipcMain.on('pick-port', (_e, id) => { if (choosePort) { choosePort(String(id || '')); choosePort = null; } });
 
 const sendMonitor = (m) => { if (win && !win.isDestroyed()) win.webContents.send('monitor', m); };
-function logLine(...a) {
-  try {
-    const f = path.join(app.getPath('userData'), 'monitor.log');
-    try { if (fs.statSync(f).size > 2e6) fs.renameSync(f, f + '.old'); } catch { /* new log */ }
-    fs.appendFileSync(f, `[${new Date().toISOString()}] ${a.map((x) => (x instanceof Error ? x.message : String(x))).join(' ')}\n`);
-  } catch { /* not important */ }
-}
+function logLine(...a) { if (core) core.log.info(...a); }
 // The tray: each printer's status, and the way back to the window
 let trayTimer = null;
 function trayMenu() {
@@ -171,41 +160,16 @@ function trayMenu() {
 const handle = (name, fn) => ipcMain.handle(name, async (_e, ...a) => { try { return { ok: true, value: await fn(...a) }; } catch (e) { return { ok: false, error: e.message }; } });
 
 function registerIpc() {
+  // everything the Docker version offers too (lib/core.js)
+  for (const [name, fn] of Object.entries(core.handlers)) handle(name, fn);
+  // only in the Windows app
   const find = (id) => { const p = store.data.printers.find((x) => x.id === id); if (!p) throw new Error('That printer is no longer in the list.'); return p; };
-  const linkOf = (id) => server.printers.get(find(id).id).link;
   handle('open-virtual', (id) => openVirtual(find(id).id));
-  handle('virtual-state', (id) => ({ ...server.payload(find(id)), detail: server.detail(find(id)) }));
-  handle('virtual-image', async (id, name) => { const l = linkOf(id); return name === 'thumb' ? l.thumbnail() : name === 'layers' ? l.layerPic.png : name === 'cam1' || name === 'cam2' ? l.camera(name === 'cam1' ? 0 : 1, shrink) : null; });
-  handle('virtual-action', (id, name) => linkOf(id).action(name));
-  handle('set-pages', (p) => { store.data.pages = pageSeconds(p); store.save(); });
-  handle('update-screen', (id) => { server.updates.add(find(id).id); });
-  handle('state', () => ({
-    version: VERSION, unit: store.data.unit, port: store.data.port, serverError, firewallOk, pages: pageSeconds(store.data.pages), fwVersion, boards: BOARDS.filter((b) => fs.existsSync(fwFile(`printer-screen-${b.id}.bin`))).map(({ id, name, chip, tested, port }) => ({ id, name, chip, tested: !!tested, port: port || '' })), addresses: lanAddresses().map((a) => a.address), startup: store.data.startup,
-    printers: store.data.printers.map(({ key, apiKey, ...p }) => ({ ...p, hasKey: !!apiKey, live: server ? server.payload({ ...p, key }) : null, error: server ? server.printers.get(p.id).link.error : null, screenSeen: server ? server.seen.get(p.id) || 0 : 0, screenVersion: server ? server.versions.get(p.id) || '' : '', screenModel: server && server.models.has(p.id) ? server.model(p.id).name : '', updating: server ? server.updates.has(p.id) : false })),
-    actionError: server ? server.lastActionError || null : null, now: Date.now(),
-  }));
-  handle('test-printer', (p) => Moonraker.test({ host: p.host, port: p.port, apiKey: p.apiKey }));
   handle('wifi-networks', () => (process.env.PS_FAKE_WIFI ? JSON.parse(process.env.PS_FAKE_WIFI) : wifi.networks()));
   handle('move-port', () => startServer(true));
-  handle('allow-firewall', async () => { await firewall.add(store.data.port); firewallOk = await firewall.check(store.data.port); });
-  handle('save-printer', async (p) => { const old = store.data.printers.find((x) => x.id === p.id); if (old && !p.apiKey) p.apiKey = old.apiKey; await Moonraker.test(p); const s = store.put(p); server.update(store.data); await monitor.reload(); server.update(store.data); return { id: s.id }; });
-  handle('remove-printer', async (id) => { const w = virtual.get(id); if (w) w.close(); store.remove(id); server.update(store.data); await monitor.reload(); });
-  handle('set-unit', (u) => { store.data.unit = u === 'F' ? 'F' : 'C'; store.save(); sendMonitor({ type: 'state' }); });
+  handle('allow-firewall', async () => { await firewall.add(store.data.port); core.firewallOk = await firewall.check(store.data.port); });
   handle('set-startup', (on) => { store.data.startup = !!on; store.save(); applyStartup(); });
-  // The settings a screen needs. The Wi-Fi password is typed in the window and never stored on this computer.
-  handle('screen-setup', (id) => {
-    if (serverError) throw new Error(serverError);
-    if (firewallOk === false) throw new Error('Windows is blocking screens from reaching this app. Click "Allow screens to connect" at the top first.');
-    const p = store.data.printers.find((x) => x.id === id); if (!p) throw new Error('That printer is no longer in the list.');
-    const ip = bestAddress(p.host); if (!ip) throw new Error('This computer is not connected to a network.');
-    return { url: `http://${ip}:${store.data.port}`, id: p.id, key: p.key };
-  });
-  // the Print Monitor's own settings (cameras, alerts, final photo); printers themselves are added on the Screens tab
-  handle('mon-settings', () => monitor.view());
-  handle('mon-save', async (patch) => { const v = await monitor.save(patch); server.update(store.data); return v; });
-  handle('mon-detect', async (id) => { const v = await monitor.detect(id); server.update(store.data); return v; });
-  handle('mon-keepalive', (id) => monitor.keepalive(id));
-  handle('mon-test-alert', () => monitor.testAlert());
+  handle('log-open', () => shell.showItemInFolder(core.log.file));
   // updates
   handle('update-check', () => updateCheck());
   handle('update-install', () => updateInstall());
@@ -213,7 +177,6 @@ function registerIpc() {
   handle('update-settings', () => ({ version: VERSION, os: windowsName(), autoUpdate: store.data.autoUpdate !== false, lastCheck: store.data.updateLastCheck || 0,
     canInstall: !!Updater.installLayout(process.execPath), supported: app.isPackaged, info: UPD.info, installing: UPD.installing }));
   handle('update-auto', (on) => { store.data.autoUpdate = !!on; store.save(); return store.data.autoUpdate; });
-  handle('firmware', (model) => { const b = BOARDS.find((x) => x.id === model && fs.existsSync(fwFile(`printer-screen-${x.id}.bin`))); if (!b) throw new Error('There is no firmware for that screen in this version.'); return new Uint8Array(fs.readFileSync(fwFile(`printer-screen-${b.id}.bin`))); });
 }
 
 // On by default, or screens would go dark after a restart. Set on every launch, because the program's
@@ -222,13 +185,8 @@ function registerIpc() {
 function applyStartup() { if (app.isPackaged && process.platform !== 'linux' && !process.env.PS_USER_DATA) app.setLoginItemSettings({ openAtLogin: store.data.startup, args: ['--hidden'] }); }
 
 async function startServer(mayMove) {
-  if (server.http) return;
-  try {
-    const port = await server.listenSafely(store.data.port, mayMove);
-    if (port !== store.data.port) { store.data.port = port; store.save(); }
-    serverError = null;
-  } catch (e) { server.http = null; serverError = e.code === 'EADDRINUSE' ? `Another program is using port ${store.data.port}, so screens can't connect.` : `Screens can't connect: ${e.message}`; }
-  firewallOk = await firewall.check(store.data.port);
+  await core.listen(mayMove);
+  core.firewallOk = await firewall.check(store.data.port);
 }
 
 // "Windows 11 (10.0.26100)": for the bug report form, nothing more
@@ -283,7 +241,7 @@ async function updateInstall() {
 }
 
 app.on('second-instance', (_e, _argv, _cwd, data) => { if (data && data.version && data.version !== VERSION) { quitting = true; app.quit(); } else show(); });
-app.on('before-quit', () => { quitting = true; if (server) server.close(); if (monitor) monitor.stop(); });
+app.on('before-quit', () => { quitting = true; if (core) core.stop(); });
 app.on('window-all-closed', () => {});
 app.on('activate', () => show());
 becomeTheOne().then(async (yes) => {
@@ -295,23 +253,18 @@ becomeTheOne().then(async (yes) => {
   startupStep('Loading settings\u2026', 15);
   Updater.cleanUp(process.execPath);
   try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(runFile(), JSON.stringify({ version: VERSION })); } catch { /* not important */ }
-  store = new Store(app.getPath('userData'));
   startupStep('Loading the screen firmware\u2026', 30);
-  server = new ScreenServer(store.data); server.shrink = shrink;
-  // every screen model's update, picked by what each screen says it is
-  for (const b of BOARDS) { const f = fwFile(`printer-screen-${b.id}.ota.bin`); if (!fs.existsSync(f)) continue; const ota = fs.readFileSync(f); server.firmware[b.id] = { data: ota, md5: require('node:crypto').createHash('md5').update(ota).digest('hex') }; }
-  server.onSeen = () => { if (!store.data.screenSeen) { store.data.screenSeen = true; store.save(); } };
-  startupStep('Starting the Print Monitor\u2026', 50);
-  // the Print Monitor: watches every printer for the window, the final photos and the alerts, also from the tray
-  monitor = new MonitorHost({ store, dataDir: path.join(app.getPath('userData'), 'monitor'), fetchFn: (u, o) => net.fetch(u, o), log: logLine,
+  core = createCore({ dataDir: app.getPath('userData'), version: VERSION, platform: 'windows', fetchFn: (u, o) => net.fetch(u, o), shrink,
+    onRemove: (id) => { const w = virtual.get(id); if (w) w.close(); },
     desktop: async (title, body, image) => {
       if (!Notification.isSupported()) throw new Error('Windows notifications aren\u2019t available.');
       const n = new Notification({ title, body, icon: image ? nativeImage.createFromPath(image).resize({ width: 256 }) : nativeImage.createFromPath(path.join(__dirname, 'ui', 'icon.png')) });
       n.on('click', () => show()); n.show();
     } });
-  monitor.hub.on('printer', (p) => { sendMonitor({ type: 'printer', printer: p }); trayMenu(); });
-  monitor.hub.on('notify', (item) => sendMonitor({ type: 'notify', item }));
-  monitor.hub.on('state', () => { sendMonitor({ type: 'state' }); trayMenu(); });
+  ({ store, server, monitor } = core);
+  core.log.info(`Printer Screens ${VERSION} started (${windowsName()})`);
+  startupStep('Starting the Print Monitor\u2026', 50);
+  core.on((m) => { sendMonitor(m); if (m.type !== 'notify') trayMenu(); });
   protocol.handle('app', async (req) => {
     const u = new URL(req.url);
     if (u.host !== 'ps') return new Response('Not found', { status: 404 });
@@ -324,7 +277,7 @@ becomeTheOne().then(async (yes) => {
   });
   registerIpc(); applyStartup();
   startupStep('Connecting to your printers\u2026', 70);
-  monitor.reload().then(() => server.update(store.data));
+  core.start().catch((e) => core.log.error('start:', e.message));
   startupStep('Starting the screen server\u2026', 85);
   const starting = startServer(!store.data.screenSeen);
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'ui', 'icon.png')).resize({ width: 18, height: 18 }));

@@ -3,6 +3,8 @@ const call = (name) => (...a) => ipcRenderer.invoke(name, ...a);
 contextBridge.exposeInMainWorld('app', {
   state: call('state'), testPrinter: call('test-printer'), savePrinter: call('save-printer'), removePrinter: call('remove-printer'),
   setUnit: call('set-unit'), screenSetup: call('screen-setup'), firmware: call('firmware'), setStartup: call('set-startup'), movePort: call('move-port'), openVirtual: call('open-virtual'), setPages: call('set-pages'), updateScreen: call('update-screen'), wifiNetworks: call('wifi-networks'), allowFirewall: call('allow-firewall'),
+  // find printers on the network; diagnostics (verbose logging, a cleaned-up log for bug reports)
+  discover: call('discover'), logSettings: call('log-settings'), setVerbose: call('log-verbose'), logTail: call('log-tail'), openLog: call('log-open'), logClient: (level, text) => ipcRenderer.invoke('log-client', level, text),
   onPorts: (f) => ipcRenderer.on('ports', (_e, list) => f(list)), pickPort: (id) => ipcRenderer.send('pick-port', id),
 });
 // The Print Monitor tabs (ui/monitor/monitor.js, shared with AI 3D Print Advisor Studio, looks for `advisor`):
@@ -19,6 +21,8 @@ contextBridge.exposeInMainWorld('advisor', {
   onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, p) => cb(p)),
   // zoom per tab (main.js): 'in', 'out' or a factor; onZoom shows the badge
   zoom: (z) => ipcRenderer.invoke('zoom-set', z), onZoom: (cb) => ipcRenderer.on('zoom', (_e, z) => cb(z)),
-  onZoomApply: (cb) => ipcRenderer.on('zoom-apply', (_e, z) => cb(z)), saveSettings: ask('mon-save'), detectCamera: ask('mon-detect'), keepalive: ask('mon-keepalive'), testAlert: ask('mon-test-alert'),
+  onZoomApply: (cb) => ipcRenderer.on('zoom-apply', (_e, z) => cb(z)), saveSettings: ask('mon-save'),
+  // changes to a print: { kind: 'speed'|'flow'|'fan'|'temp'|'pause_at_layer'|'pause_next_layer', ... }
+  tune: (id, change) => ask('mon-tune')(id, change), detectCamera: ask('mon-detect'), keepalive: ask('mon-keepalive'), testAlert: ask('mon-test-alert'),
   printerScreens: true,
 });
