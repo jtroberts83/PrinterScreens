@@ -2,6 +2,31 @@
 
 The app's update window shows the sections newer than the version you have.
 
+## 0.6.0
+- **Adjust a print from the app**, on each printer's page (the new **Adjust** card): print **speed** and **flow**, every
+  **fan** (each toolhead's part fan, cavity, exhaust, circulation…), each toolhead's and the bed's **target temperature**
+  (also with the ✎ on a toolhead card, any time, not only while printing), and **pause at a layer** or **at the next
+  layer** (to swap filament or drop in a magnet). Temperatures are limited to what the printer allows; lowering the
+  heater in use mid-print asks first.
+- **All of a printer's cameras.** A USB camera on paxx12's U1 firmware (or any Mainsail/Fluidd webcam) is found by itself.
+  **Show all cameras side by side**, or click to switch / rotate as before. Pick the **default camera** per printer in
+  Settings (also Camera 1 on its screen), and add another camera by its address.
+- **Cameras recover by themselves**: a camera that answers with an error (often "error 500" while it wakes up) is retried
+  quickly with the last picture still shown, and only reported after several failures in a row. The U1's camera falls
+  back to paxx12's snapshot address when its own picture keeps failing. Screens keep the last picture for a moment too.
+- **Compact layout** on All printers: a small tile per printer with its camera, state, progress and time left (sizes S, M, L).
+- **Add a printer** from the tab bar, the All printers page or the first-run page. **Find printers on my network** lists the
+  printers that answer, to add with one click. Printers can be added **by name** as well as by IP address (for example
+  `voron.local`); the address is looked up again by itself if the router changes it.
+- **Setting up a screen restarts it properly after installing.** ESP32-P4 screens (Guition JC1060P470, Waveshare 7B) are
+  restarted from the inside, whatever the board's wiring; other boards get several restart methods, and if the screen
+  still doesn't answer you're asked to press its RESET button or replug it, and setup carries on by itself.
+- **Diagnostics** in Settings: **verbose logging**, and **Copy the log for a bug report**. Logs and anything put in a bug
+  report are cleaned first: API keys, screen keys, passwords and tokens removed, Windows user name and e-mail replaced,
+  home-network addresses shortened.
+- The active toolhead's title fits on one line: highlighted with a glow and a red star instead of "- ACTIVE".
+- **Docker / headless version** with the same web page, for Unraid, Proxmox or any Linux server: see `docs/docker.md`.
+
 ## 0.5.2
 - Zoom now changes only the tab's content: the tab bar, the Feedback button and dialogs stay the same size.
 - The tab bar always fits the window: with many printers or a narrow window the tabs get compact, then wrap onto

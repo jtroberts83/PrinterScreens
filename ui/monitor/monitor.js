@@ -175,7 +175,7 @@
   }
   function bindCamRot(el, { noAll = false } = {}) {
     const box = el.querySelector('.camrot'), cb = box.querySelector('[data-camrot]'), secs = box.querySelector('[data-camrot-secs]'), all = box.querySelector('[data-camall]');
-    if (noAll) { all.checked = false; all.parentElement.hidden = true; box.querySelector('[data-rotwrap]').hidden = false; }
+    if (noAll) { all.checked = false; all.parentElement.hidden = true; box.querySelector('[data-rotwrap]').hidden = false; const h = box.querySelector('.small.muted:last-child'); if (h) h.textContent = 'Applies to every printer with a second camera.'; }
     const hint = box.querySelector('.small.muted:last-child');
     const syncAll = () => { const on = all.checked; box.querySelector('[data-rotwrap]').hidden = on; secs.parentElement.hidden = on || !cb.checked; if (hint) hint.hidden = on; };
     syncAll();

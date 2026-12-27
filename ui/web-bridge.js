@@ -6,6 +6,7 @@
   // (window.app alone could be the page's <main id="app">: the preload's is an object with state())
   if ((window.app && typeof window.app.state === 'function') || window.advisor || window.screen_) return;
   if (!/^https?:$/.test(location.protocol)) return;
+  window.PS_DOCKER = true;   // the Docker / headless page (ps-settings.js hides Windows-only buttons)
   window.PSWeb = true;
 
   const unb64 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
