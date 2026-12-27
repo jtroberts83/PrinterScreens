@@ -1,5 +1,7 @@
 // Small hand-drawn stroke icons (24x24), inline so the app works fully offline.
 const P = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/><path d="M9 4v8M13 4v8M5 8h12" opacity=".5"/>',
   pauseCircle: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
   nozzleHeat: '<path d="M8 3h8v6l-2 3h-4L8 9z"/><path d="M11 12v3h2v-3"/><path d="M7 19c1-1 1-2 0-3M12 21c1-1 1-2 0-3M17 19c1-1 1-2 0-3"/>',

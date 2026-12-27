@@ -8,6 +8,10 @@
 // Keep-alive (U1): the U1 only refreshes monitor.jpg while something has recently called its `camera.start_monitor`
 // over the port-80 websocket with ?token=<API key>; sent every 60 s while the camera is needed.
 // A picture that stops changing for 15 s is reported as "asleep".
+// Hiccups are expected (a camera that was idle often answers 500 to its first request, Wi-Fi drops a request): a
+// camera only counts as unavailable after FAILS_BEFORE_ERROR failures in a row, retried quickly, with the last picture
+// still shown. The U1's built-in camera also has a fallback address (paxx12's /webcam/snapshot.jpg, the same camera),
+// used for a few minutes when monitor.jpg keeps failing.
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const WebSocket = require('ws');
@@ -15,6 +19,9 @@ const WebSocket = require('ws');
 const KEEPALIVE_EVERY = 60000;
 const VIEWER_GRACE = 30000;   // keep fetching this long after the last viewer asked for a frame
 const STALE_AFTER = 15000;
+const FAILS_BEFORE_ERROR = 3;
+const FALLBACK_FOR = 5 * 60000;
+const httpError = (status) => Object.assign(new Error(`the camera answered with error ${status}`), { status });
 
 class Camera extends EventEmitter {
   // cfg: { host, port80Base (http://host[:port]), mode, url, intervalMs, keepalive, apiKey }
@@ -29,6 +36,8 @@ class Camera extends EventEmitter {
     this.viewerTs = 0;
     this.stopped = true;
     this.waiters = new Set();
+    this.fails = 0; this.fallbackUntil = 0; const where = (() => { try { return new URL(cfg.url || cfg.port80Base).host; } catch { return '?'; } })();
+    this.log = (m) => (cfg.log || Camera.debug)(`camera ${where}: ${m.replace(/^camera: /, '')}`);
   }
   get mode() { return this.cfg.mode || 'u1'; }
   touch() { this.viewerTs = Date.now(); if (!this.stopped) this.kick(); }
@@ -40,7 +49,7 @@ class Camera extends EventEmitter {
       mode: this.mode, interval_ms: this.cfg.intervalMs || 1000, has_frame: !!this.frame,
       frame_age: this.frame ? Math.round((now - this.frameTs) / 100) / 10 : null,
       unchanged_for: this.frame ? Math.round((now - this.lastChange) / 100) / 10 : null,
-      stale: this.stale, error: this.error, keepalive: this.keepaliveStatus,
+      stale: this.stale, error: this.error, retrying: this.fails > 0 && !this.error, keepalive: this.keepaliveStatus,
       keepalive_age: this.keepaliveTs ? Math.round((now - this.keepaliveTs) / 1000) : null,
       frame_id: this.frameId,
     };
@@ -82,7 +91,8 @@ class Camera extends EventEmitter {
   }
 
   stillUrl() {
-    const base = this.mode === 'snapshot' && this.cfg.url ? this.cfg.url : `${this.cfg.port80Base}/server/files/camera/monitor.jpg`;
+    const useFallback = this.cfg.fallback && Date.now() < this.fallbackUntil;
+    const base = useFallback ? this.cfg.fallback : this.mode === 'snapshot' && this.cfg.url ? this.cfg.url : `${this.cfg.port80Base}/server/files/camera/monitor.jpg`;
     return base + (base.includes('?') ? '&' : '?') + 't=' + Date.now();
   }
   async get(url, ms) {
@@ -90,7 +100,7 @@ class Camera extends EventEmitter {
     const t = setTimeout(() => ctrl.abort(), ms);
     try {
       const r = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
-      if (!r.ok) throw new Error(`camera: HTTP ${r.status}`);
+      if (!r.ok) throw httpError(r.status);
       const buf = Buffer.from(await r.arrayBuffer());
       if (buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error('the camera returned something that isn’t a JPEG picture');
       return buf;
@@ -112,15 +122,35 @@ class Camera extends EventEmitter {
     let wait = Math.max(200, (this.cfg.intervalMs || 1000));
     try {
       if (this.mode === 'mjpeg' && this.cfg.url) { await this.readMjpeg(this.cfg.url); wait = 500; }
-      else { this.publish(await this.get(this.stillUrl(), 5000)); this.error = ''; wait = Math.max(200, wait - (Date.now() - t0)); }
-    } catch (e) { this.error = e.name === 'AbortError' ? 'the camera didn’t answer' : (e.message || String(e)); wait = 3000; }
+      else { this.publish(await this.stillOrFallback()); wait = Math.max(200, wait - (Date.now() - t0)); }
+      this.ok();
+    } catch (e) { wait = this.failed(e); }
     if (!this.stopped) this.loopTimer = setTimeout(() => this.loop(), wait);
+  }
+  // a picture from the camera's address, or (U1) from the fallback address when that fails
+  async stillOrFallback() {
+    try { return await this.get(this.stillUrl(), 5000); } catch (e) {
+      if (!this.cfg.fallback || Date.now() < this.fallbackUntil) throw e;
+      const pic = await this.get(this.cfg.fallback + (this.cfg.fallback.includes('?') ? '&' : '?') + 't=' + Date.now(), 5000);
+      this.fallbackUntil = Date.now() + FALLBACK_FOR;
+      this.log(`camera: ${e.message}; using ${this.cfg.fallback} for a few minutes`);
+      return pic;
+    }
+  }
+  ok() { if (this.fails) this.log(`camera: back after ${this.fails} failed tries`); this.fails = 0; this.error = ''; }
+  // how long to wait before trying again; the error is only shown after several failures in a row
+  failed(e) {
+    this.fails++;
+    const msg = e.name === 'AbortError' || e.name === 'TimeoutError' ? 'the camera didn’t answer' : (e.message || String(e));
+    this.log(`camera: try ${this.fails} failed: ${msg}`);
+    if (this.fails >= FAILS_BEFORE_ERROR) this.error = msg;
+    return this.fails < FAILS_BEFORE_ERROR ? 700 : Math.min(10000, 1500 * (this.fails - FAILS_BEFORE_ERROR + 2));
   }
   async readMjpeg(url) {
     const ctrl = new AbortController();
     this.mjpegAbort = ctrl;
     const r = await fetch(url, { signal: ctrl.signal });
-    if (!r.ok) throw new Error(`camera: HTTP ${r.status}`);
+    if (!r.ok) throw httpError(r.status);
     let buf = Buffer.alloc(0);
     try {
       for await (const chunk of r.body) {
@@ -130,7 +160,7 @@ class Camera extends EventEmitter {
           const e = s >= 0 ? buf.indexOf(Buffer.from([0xff, 0xd9]), s + 2) : -1;
           if (s < 0 || e < 0) { if (buf.length > 8 * 1024 * 1024) buf = Buffer.alloc(0); break; }
           this.publish(Buffer.from(buf.subarray(s, e + 2)));
-          this.error = '';
+          this.ok();
           buf = buf.subarray(e + 2);
         }
         if (!this.active || this.stopped) { ctrl.abort(); return; }
@@ -173,5 +203,8 @@ class Camera extends EventEmitter {
     });
   }
 }
+
+// verbose logging (lib/core.js sets this)
+Camera.debug = () => {};
 
 module.exports = { Camera };

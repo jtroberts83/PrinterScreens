@@ -11,11 +11,18 @@
   let facts = {};
   if (window.advisor && window.advisor.updateSettings) window.advisor.updateSettings().then((u) => { facts = { version: u.version, windows: u.os || '' }; }).catch(() => {});
 
+  // what goes into a public GitHub issue never carries keys, passwords, user names or full addresses (as lib/log.js clean)
+  const clean = (t) => String(t)
+    .replace(/\b((?:api[_-]?key|token|password|pass|key|k)\s*[=:]\s*)([^\s&,;]+)/gi, '$1[hidden]')
+    .replace(/\b[A-Fa-f0-9]{32,}\b/g, '[hidden]')
+    .replace(/([A-Za-z]:[\\/]+Users[\\/]+)[^\\/\s]+/gi, '$1<user>')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '<email>')
+    .replace(/\b(\d{1,3})\.(\d{1,3})\.\d{1,3}\.(\d{1,3})\b/g, (m, a, b, d) => ((+a === 192 && +b === 168) || +a === 10 || (+a === 172 && +b >= 16 && +b <= 31) ? `${a}.${b}.x.${d}` : '<ip>'));
   function url(kind, extra = {}) {
     const q = new URLSearchParams({ template: FORMS[kind] || FORMS.bug });
     if (facts.version) q.set('version', facts.version);
     if (kind === 'bug' && facts.windows) q.set('windows', facts.windows);
-    for (const [k, v] of Object.entries(extra)) if (v) q.set(k, String(v).slice(0, 1500));
+    for (const [k, v] of Object.entries(extra)) if (v) q.set(k, clean(v).slice(0, 1500));
     return `${REPO}/issues/new?${q}`;
   }
   const open = (kind, extra) => window.open(url(kind, extra), '_blank');

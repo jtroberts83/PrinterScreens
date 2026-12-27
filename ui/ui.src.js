@@ -5,6 +5,8 @@ const say = (el, text, kind = '') => { el.textContent = text; el.className = 'ms
 const ask = async (p) => { const r = await p; if (!r.ok) throw new Error(r.error); return r.value; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let target = null, busy = false;
+// install steps go to the app's log (lib/log.js: only with verbose logging on; errors always)
+const trace = (t, level = 'debug') => { try { if (window.app.logClient) window.app.logClient(level, 'screen setup: ' + t); } catch { /* an older app */ } };
 
 const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
 let drawn = '';
@@ -83,6 +85,7 @@ $('form').onsubmit = async (e) => {
 };
 
 function openSetup(p) { if (busy) return; showPass(false); target = p.id; $('setupTitle').textContent = `Set up the screen for ${p.name}`; $('setup').hidden = false; $('ports').hidden = $('bar').hidden = true; say($('setupMsg'), ''); $('setup').scrollIntoView({ behavior: 'smooth' }); loadWifi(); }
+window.addEventListener('ps-open-setup', (e) => { const d = e.detail || {}; if (d.id) openSetup({ id: d.id, name: d.name || 'this printer' }); });
 $('closeSetup').onclick = () => { if (!busy) { $('pass').value = ''; $('setup').hidden = true; } };
 
 window.app.onPorts((list) => {
@@ -132,12 +135,18 @@ async function run(flash) {
         if (!String(chip).toUpperCase().includes(board.chip)) throw new Error(`That device is a ${chip}, but the ${board.name} has an ${board.chip}. Check the screen type. Nothing was changed.`);
         bar.hidden = false; bar.value = 0; say(m, "Installing. Don't unplug the screen.");
         await loader.writeFlash({ fileArray: [{ data, address: 0 }], flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: false, compress: true, reportProgress: (_i, w, t) => { bar.value = (w / t) * 100; } });
-        await loader.after('hard_reset');      // only releases the line; the real restart is in sendSettings
+        // restart into the new firmware: an ESP32-P4 from the inside (its watchdog), which works whatever the board's reset
+        // wiring; other chips with the reset line (sendSettings tries more ways if the screen still doesn't answer)
+        let restarted = false;
+        if (loader.chip && typeof loader.chip.watchdogReset === 'function' && /P4/i.test(board.chip)) {
+          try { await loader.chip.watchdogReset(loader); restarted = true; trace('restarted with the watchdog'); } catch (e) { trace('watchdog restart failed: ' + e.message); }
+        }
+        if (!restarted) await loader.after('hard_reset');
       } finally { await transport.disconnect().catch(() => {}); }
       await wait(1500);
     }
     say(m, 'Sending the settings...');
-    await sendSettings(port, { ssid, pass, ...setup });
+    await sendSettings(port, { ssid, pass, ...setup }, { log: trace, onStep: (s) => { if (s === 'manual') say(m, "Almost done: press the screen's RESET (RST) button once, or unplug it and plug it back in. Setup carries on by itself.", 'warn'); } });
     say(m, 'Settings saved. Waiting for the screen to connect over Wi-Fi...');
     const since = Date.now();
     while (Date.now() - since < 60000) {
@@ -145,7 +154,7 @@ async function run(flash) {
       if (p && p.screenSeen > since) { $('pass').value = ''; say(m, 'Done. The screen is connected. You can unplug it and power it from any USB charger.', 'good'); return; }
     }
     throw new Error("The screen is set up but hasn't connected yet. Read what it says: if it says \"Connecting to Wi-Fi\", check the name and password. If it says \"Waiting for computer\", allow Printer Screens through your firewall on private networks.");
-  } catch (x) { say(m, x.message, 'err'); } finally { bar.hidden = true; $('ports').hidden = true; busy = false; for (const b of ['install', 'wifiOnly', 'closeSetup', 'rescan']) $(b).disabled = false; refresh(); }
+  } catch (x) { say(m, x.message, 'err'); trace(x.message, 'error'); } finally { bar.hidden = true; $('ports').hidden = true; busy = false; for (const b of ['install', 'wifiOnly', 'closeSetup', 'rescan']) $(b).disabled = false; refresh(); }
 }
 $('wifi').onsubmit = (e) => { e.preventDefault(); run(true); };
 $('wifiOnly').onclick = () => { if ($('wifi').reportValidity()) run(false); };
