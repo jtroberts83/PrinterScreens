@@ -5,7 +5,7 @@
 // icons.js (icon), derive.js (banner, countdown, toolhead, ...) and settings.js are loaded before this file.
 (function () {
   'use strict';
-  const PHONE = /^https?:$/.test(location.protocol);
+  const PHONE = /^https?:$/.test(location.protocol) && !window.advisor;
   let KEY = null;
   if (PHONE) { try { KEY = localStorage.getItem('aipaKey'); } catch {} }
   const advisor = PHONE ? null : window.advisor;
