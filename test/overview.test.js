@@ -57,3 +57,14 @@ test('choosing the printers on a screen', () => {
     set('a', [], ''); assert.equal(core.store.data.printers[0].group, undefined); assert.equal(groupOf(core.store.data.printers[0], many), null);
   } finally { core.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('text in a font that isn’t only for clocks has every letter, on every screen size', () => {
+  const dir = path.join(__dirname, '..', 'firmware-source');
+  for (const f of fs.readdirSync(dir).filter((x) => /^printer-screen-.*\.yaml$/.test(x))) {
+    const y = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r/g, ''); const fonts = (/^font:\n(?: .*\n)+/m.exec(y) || [''])[0];
+    for (const id of ['ask_lbl', 'c1_info', 't1_temp']) {
+      const at = y.indexOf(`id: ${id}\n`); const font = /text_font: (\w+)/.exec(y.slice(at))[1]; if (!font.startsWith('big_')) continue;
+      const def = fonts.split('  - file:').find((x) => x.includes(`id: ${font}\n`)); assert.ok(def && def.includes('ABCDEFGHIJKLMNOPQRSTUVWXYZ') && def.includes('?'), `${f} ${id} ${font}`);
+    }
+  }
+});

@@ -12,7 +12,7 @@ that direction: the answers come back on the same connection.
 | Who opens the connection | The screen | Printer Screens |
 | Port | TCP **47865** on the computer | TCP **47866** on the screen |
 | Open port on the computer | Yes | None, with **Let screens connect to this computer** turned off |
-| Screens | All | Guition JC1060P470 and V2 for now |
+| Screens | All | Guition JC1060P470 (all versions) and JC8012P4A1 V3 for now |
 
 ### Screens on an IoT or guest network, with no open port on the computer
 1. In your router, give the screen a fixed address, and allow Printer Screens' computer to reach it on TCP **47866**.

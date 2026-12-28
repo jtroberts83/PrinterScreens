@@ -81,7 +81,7 @@ test('every firmware shows its own model on the “not connected” page, and ne
     const y = fs.readFileSync(path.join(dir, b.id === 'crowpanel5' ? 'printer-screen.yaml' : `printer-screen-${b.id}.yaml`), 'utf8');
     assert.match(y, new RegExp(`^  board_id: ${b.id.replace('.', '\\.')}\\b`, 'm')); assert.match(y, /id: info_lbl/);
     const info = y.slice(y.indexOf("Details for finding out"), y.indexOf('lv_label_set_text(id(info_lbl)')); assert.ok(info.length > 100 && !/cfg_pass|cfg_key/.test(info), b.id);
-    assert.equal(/reverse_link\.h/.test(y.split('project:')[0]), b.id.startsWith('jc1060p470'), b.id);
+    assert.equal(/reverse_link\.h/.test(y.split('project:')[0]), !!b.link, b.id);
   }
 });
 
