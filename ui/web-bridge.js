@@ -51,7 +51,7 @@
     state: call('state'), testPrinter: call('test-printer'), savePrinter: call('save-printer'), removePrinter: call('remove-printer'),
     setUnit: call('set-unit'), screenSetup: call('screen-setup'), firmware: call('firmware'), setStartup: call('set-startup'), movePort: call('move-port'),
     openVirtual: (id) => { const w = window.open(`screen.html?id=${encodeURIComponent(id)}`, `ps-screen-${id}`, 'popup,width=800,height=526'); return ok(!!w); },
-    setPages: call('set-pages'), updateScreen: call('update-screen'), wifiNetworks: call('wifi-networks'), allowFirewall: call('allow-firewall'),
+    setPages: call('set-pages'), updateScreen: call('update-screen'), wifiNetworks: call('wifi-networks'), allowFirewall: call('allow-firewall'), setScreenLink: call('set-screen-link'), setAcceptScreens: call('set-accept-screens'), setScreenGroup: call('set-screen-group'),
     discover: call('discover'), logSettings: call('log-settings'), setVerbose: call('log-verbose'), logTail: call('log-tail'), openLog: call('log-open'), logClient: (level, text) => invoke('log-client', [level, text]),
     // the browser shows its own serial port picker
     onPorts: () => {}, pickPort: () => {},

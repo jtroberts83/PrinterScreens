@@ -15,11 +15,15 @@
 
 substitutions:
   fw_version: "0.2.3"
+  board_id: ws-s3-4.3
 
 esphome:
   name: printer-screen
   name_add_mac_suffix: true
   build_path: build/ws-s3-4.3
+  includes:
+    - <esp_chip_info.h>
+    - overview.h
   project:
     name: jtroberts83.printer-screens
     version: ${fw_version}
@@ -185,6 +189,13 @@ globals:
   - id: updating
     type: bool
     initial_value: "false"
+  # Several printers on this screen (overview.h)
+  - id: focus                # the printer whose pages are open ("" = the overview, or the only printer)
+    type: std::string
+  - id: shown                # the printer the home page's text and buttons belong to; actions go to this one only
+    type: std::string
+  - id: ask_for              # the same, kept while the question is open
+    type: std::string
   - id: pending              # action waiting for "Yes": 1 pause, 2 resume, 3 cancel
     type: int
     initial_value: "0"
@@ -234,6 +245,23 @@ online_image:
       - lambda: |-
           id(cam_busy) = false; id(cam_at) = millis();
           if (id(cur) != 2) id(pic_ready) = true;
+    on_error:
+      - lambda: 'id(cam_busy) = false; id(cam_at) = millis() + 2000;'
+  - id: wall_pic               # the cameras of all printers in one picture
+    url: "http://127.0.0.1/unset"
+    request_headers:
+      X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
+    format: JPEG
+    type: RGB565
+    resize: 800x480
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update:
+          id: wall_img
+          src: wall_pic
+      - lambda: |-
+          id(cam_busy) = false; id(cam_at) = millis();
+          if (id(cur) != 7) id(pic_ready) = true;
     on_error:
       - lambda: 'id(cam_busy) = false; id(cam_at) = millis() + 2000;'
   - id: cam2_pic
@@ -291,6 +319,16 @@ script:
             lambda: 'return page == 5;'
           then:
             - lvgl.page.show: stats_page
+      - if:
+          condition:
+            lambda: 'return page == 6;'
+          then:
+            - lvgl.page.show: overview_page
+      - if:
+          condition:
+            lambda: 'return page == 7;'
+          then:
+            - lvgl.page.show: wall_page
   # Tapping any other page comes back here
   - id: go_home
     then:
@@ -298,6 +336,23 @@ script:
       - script.execute:
           id: show_page
           page: 0
+  # Open one printer's pages ("" = back to the overview). Nothing of the printer before may stay on the home page:
+  # its buttons are off until the new printer's own state has arrived.
+  - id: open_printer
+    parameters:
+      printer: std::string
+    then:
+      - lambda: |-
+          id(focus) = printer; id(shown).clear(); id(job).clear(); id(seq).clear(); id(seq_text).clear();
+          for (auto *b : {id(btn_pause), id(btn_resume), id(btn_cancel)}) lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
+          for (auto *l : {id(pause_lbl), id(resume_lbl), id(cancel_lbl)}) lv_obj_set_style_text_opa(l, LV_OPA_30, 0);
+          for (auto *l : {id(file_lbl), id(ends_time_lbl)}) lv_label_set_text(l, "");
+          lv_label_set_text(id(state_lbl), "Loading..."); lv_label_set_text(id(ends_day_lbl), "--"); lv_label_set_text(id(pct_lbl), "");
+          lv_bar_set_value(id(prog_bar), 0, LV_ANIM_OFF);
+          id(left_base) = id(elapsed_base) = -1; id(ends_txt).clear();
+          for (int i = 0; i < overview::count; i++) if (overview::items[i].id == printer) lv_label_set_text(id(title_lbl), overview::items[i].name.c_str());
+      - lvgl.widget.hide: thumb_img
+      - script.execute: go_home
   - id: update_firmware
     mode: single
     then:
@@ -325,13 +380,14 @@ script:
     parameters:
       what: int
     then:
-      - lambda: 'id(pending) = what;'
+      - lambda: 'id(pending) = what; id(ask_for) = id(shown);'
       - lvgl.label.update:
           id: ask_lbl
           text: !lambda |-
-            if (what == 1) return std::string("Pause this print?");
-            if (what == 2) return std::string("Resume this print?");
-            return std::string("Cancel this print?\nThis can't be undone.");
+            std::string on = overview::count > 0 ? "\n" + std::string(lv_label_get_text(id(title_lbl))) : "";     // say which printer
+            if (what == 1) return "Pause this print?" + on;
+            if (what == 2) return "Resume this print?" + on;
+            return "Cancel this print?" + on + "\nThis can't be undone.";
       - lvgl.widget.show: ask_box
       - script.execute: ask_timeout
   # Nobody answered: close the question without doing anything
@@ -350,7 +406,7 @@ script:
       - http_request.post:
           url: !lambda |-
             const char *a = id(pending) == 1 ? "pause" : id(pending) == 2 ? "resume" : "cancel";
-            return id(cfg_url) + "/screen/" + id(cfg_id) + "/action/" + a;
+            return id(cfg_url) + "/screen/" + id(cfg_id) + "/action/" + a + (id(ask_for).empty() ? "" : "?p=" + id(ask_for));
           request_headers:
             X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
           on_response:
@@ -409,7 +465,7 @@ interval:
               - lambda: 'return !id(cfg_url).empty();'
           then:
             - http_request.get:
-                url: !lambda 'return id(cfg_url) + "/screen/" + id(cfg_id) + "/state";'
+                url: !lambda 'return id(cfg_url) + "/screen/" + id(cfg_id) + "/state" + (id(focus).empty() ? "" : "?p=" + id(focus));'
                 request_headers:
                   X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
                   X-Screen-Version: ${fw_version}
@@ -418,9 +474,14 @@ interval:
                 max_response_buffer_size: 3kB
                 on_response:
                   - lambda: |-
+                      // the open printer was taken off this screen
+                      if (response->status_code == 404 && !id(focus).empty()) { id(open_printer).execute(""); return; }
                       if (response->status_code != 200) return;
                       json::parse_json(body, [](JsonObject r) -> bool {
                         id(stamp) = millis() | 1;
+                        overview::read(r["multi"]);
+                        overview::cards.update(); overview::video.update();
+                        id(shown) = r["me"] | "";
                         auto text = [](lv_obj_t *l, const char *t) { if (strcmp(lv_label_get_text(l), t) != 0) lv_label_set_text(l, t); };
                         const char *st = r["state"] | "offline";
                         text(id(title_lbl), r["title"] | "PRINTER");
@@ -480,12 +541,16 @@ interval:
                         lambda: 'return id(job_changed);'
                       then:
                         - lambda: 'id(job_changed) = false;'
-                        - lambda: 'id(thumb).set_url(id(cfg_url) + "/screen/" + id(cfg_id) + "/thumb.png");'
+                        - lambda: 'id(thumb).set_url(id(cfg_url) + "/screen/" + id(cfg_id) + "/thumb.png" + (id(focus).empty() ? "" : "?p=" + id(focus)));'
                         - component.update: thumb
   # Clocks tick every second between updates; warn when the computer stops answering
   - interval: 1s
     then:
       - lambda: |-
+          #ifdef PS_REVERSE_LINK
+          const bool linked = id(cfg_url) == reverse_link::URL;      // the computer connects to this screen (reverse_link.h)
+          if (linked && id(net).is_connected()) reverse_link::start(id(cfg_id), id(cfg_key));
+          #endif
           bool lost = id(stamp) == 0 || millis() - id(stamp) > 10000 || id(updating);
           if (lost) {
             if (id(cur) != 0) id(go_home).execute();
@@ -493,7 +558,33 @@ interval:
                 ? "Not set up yet\n\nPlug this screen into your computer\nand open Printer Screens"
                 : !id(net).is_connected() ? "Connecting to Wi-Fi...\n\nIf this stays here, run setup again\nand check the Wi-Fi name and password"
                 : "Waiting for computer\n\nCheck that Printer Screens is running";
+            #ifdef PS_REVERSE_LINK
+            char wait_msg[140];
+            if (linked && !id(updating) && id(net).is_connected()) {
+              char ip[network::IP_ADDRESS_BUFFER_SIZE] = "";
+              for (auto &a : id(net).get_ip_addresses()) if (a.is_ip4()) { a.str_to(ip); break; }
+              snprintf(wait_msg, sizeof(wait_msg), "Waiting for computer\n\nPrinter Screens connects to this screen at\n%s", ip);
+              msg = wait_msg;
+            }
+            #endif
             if (strcmp(lv_label_get_text(id(lost_lbl)), msg) != 0) lv_label_set_text(id(lost_lbl), msg);
+            // Details for finding out what's wrong. Never the Wi-Fi password or the screen's key.
+            char mac[MAC_ADDRESS_PRETTY_BUFFER_SIZE], built[Application::BUILD_TIME_STR_SIZE], ip[network::IP_ADDRESS_BUFFER_SIZE] = "none yet", sig[16] = "", info[480];
+            const bool online = id(net).is_connected();
+            if (online) {
+              for (auto &a : id(net).get_ip_addresses()) if (a.is_ip4()) { a.str_to(ip); break; }
+              snprintf(sig, sizeof(sig), " (%d dBm)", (int) id(net).wifi_rssi());
+            }
+            App.get_build_time_string(built);
+            esp_chip_info_t chip; esp_chip_info(&chip);
+            std::string radio, app = id(cfg_url).empty() ? "not set up" : id(cfg_url);
+            // @board-details
+            uint32_t up = millis() / 1000;
+            snprintf(info, sizeof(info), "Address: %s     Wi-Fi: %s%s\nApp: %s\nModel: ${board_id}     Firmware: ${fw_version}, built %s\nChip: %s rev %d.%d%s     MAC: %s     Up: %u:%02u:%02u",
+                     ip, id(cfg_ssid).empty() ? "not set up" : id(cfg_ssid).c_str(), sig, app.c_str(), built,
+                     CONFIG_IDF_TARGET, chip.revision / 100, chip.revision % 100, radio.c_str(), get_mac_address_pretty_into_buffer(mac),
+                     (unsigned) (up / 3600), (unsigned) (up / 60 % 60), (unsigned) (up % 60));
+            if (strcmp(lv_label_get_text(id(info_lbl)), info) != 0) lv_label_set_text(id(info_lbl), info);
             lv_obj_remove_flag(id(lost_box), LV_OBJ_FLAG_HIDDEN);
             if (id(pending) != 0) id(ask_close).execute();
             id(since) = millis();
@@ -522,13 +613,47 @@ interval:
           auto &q = id(seq);
           uint32_t now = millis();
           if (id(pending) != 0) { id(since) = now; return; }        // never move while asking
-          if (id(cur) != 0 && q.size() < 2) { id(go_home).execute(); return; }
-          std::string base = id(cfg_url) + "/screen/" + id(cfg_id);
+          if (id(cur) != 0 && id(cur) < 6 && q.size() < 2) { id(go_home).execute(); return; }
+          std::string base = id(cfg_url) + "/screen/" + id(cfg_id), of = id(focus).empty() ? "" : "?p=" + id(focus);
+          // Several printers: the overview until one is tapped, and back to it when nobody has touched the screen for a while
+          const bool group = overview::count > 0, fresh = id(stamp) != 0 && now - id(stamp) < 10000 && !id(updating);
+          lv_obj_set_flag(id(btn_all), LV_OBJ_FLAG_HIDDEN, !group);
+          if (!group && (!id(focus).empty() || id(cur) >= 6)) { id(open_printer).execute(""); return; }
+          if (group) {
+            const lv_font_t *small = lv_obj_get_style_text_font(id(info_lbl), LV_PART_MAIN), *medium = lv_obj_get_style_text_font(id(title_lbl), LV_PART_MAIN), *large = lv_obj_get_style_text_font(id(left_lbl), LV_PART_MAIN);
+            overview::cards.build(id(overview_box), small, medium, large); overview::video.build(id(wall_box), small, medium, large);
+            const int tap = overview::tapped; overview::tapped = -1;
+            if (id(focus).empty()) {
+              if (!fresh) return;
+              if (tap >= 0 && tap < overview::count && id(cur) >= 6) { id(open_printer).execute(overview::items[tap].id); return; }
+              const bool both = overview::view == "both";
+              const int first = overview::view == "video" ? 7 : 6;
+              if (id(cur) < 6 || (!both && id(cur) != first)) {
+                overview::cards.update(); overview::video.update();
+                id(show_page).execute(first); return;
+              }
+              const int other = id(cur) == 6 ? 7 : 6;
+              const uint32_t on = now - id(since);
+              auto fetch = [&]() {
+                if (id(cam_busy)) return false;
+                id(cam_busy) = true; id(wall_pic).set_url(base + "/wall.jpg"); id(wall_pic).update();
+                return true;
+              };
+              if (both && other == 7 && !id(fetching) && on > 12000) { id(pic_ready) = false; id(fetching) = fetch(); }
+              if (id(cur) == 7 && (int32_t) (now - id(cam_at)) > 700) fetch();
+              if (both && on > 15000) {
+                if (other == 6 || id(pic_ready)) id(show_page).execute(other);
+                else if (on > 21000) { id(since) = now; id(fetching) = false; }      // no picture: stay on the cards
+              }
+              return;
+            }
+            if (lv_display_get_inactive_time(nullptr) > 120000) { id(open_printer).execute(""); return; }
+          }
           auto camera = [&](int page) {
             if (id(cam_busy)) return false;
             id(cam_busy) = true;
-            if (page == 2) { id(cam1_pic).set_url(base + "/cam1.jpg"); id(cam1_pic).update(); }
-            else { id(cam2_pic).set_url(base + "/cam2.jpg"); id(cam2_pic).update(); }
+            if (page == 2) { id(cam1_pic).set_url(base + "/cam1.jpg" + of); id(cam1_pic).update(); }
+            else { id(cam2_pic).set_url(base + "/cam2.jpg" + of); id(cam2_pic).update(); }
             return true;
           };
           if (q.size() < 2) return;
@@ -538,7 +663,7 @@ interval:
           bool pic = page >= 1 && page <= 3;
           if (pic && !id(fetching) && shown + 3000 >= secs) {
             id(pic_ready) = false;
-            if (page == 1) { id(layers_pic).set_url(base + "/layers.png"); id(layers_pic).update(); id(fetching) = true; }
+            if (page == 1) { id(layers_pic).set_url(base + "/layers.png" + of); id(layers_pic).update(); id(fetching) = true; }
             else if (camera(page)) id(fetching) = true;
           } else if ((id(cur) == 2 || id(cur) == 3) && !id(fetching) && (int32_t) (now - id(cam_at)) > 700) {
             camera(id(cur));                                         // keep the camera moving
@@ -559,7 +684,7 @@ interval:
             lambda: 'return !id(cfg_url).empty() && id(stamp) != 0 && millis() - id(stamp) < 10000 && !id(updating);'
           then:
             - http_request.get:
-                url: !lambda 'return id(cfg_url) + "/screen/" + id(cfg_id) + "/detail";'
+                url: !lambda 'return id(cfg_url) + "/screen/" + id(cfg_id) + "/detail" + (id(focus).empty() ? "" : "?p=" + id(focus));'
                 request_headers:
                   X-Screen-Key: !lambda 'return id(cfg_key).c_str();'
                 capture_response: true
@@ -878,6 +1003,28 @@ lvgl:
                   text_font: montserrat_24
                   text_color: 0xEF4444
                   text_opa: 30%
+        # Back to all printers (only when this screen shows several)
+        - button:
+            id: btn_all
+            x: 684
+            y: 14
+            width: 100
+            height: 44
+            radius: 10
+            bg_color: 0x2A3440
+            border_width: 0
+            shadow_width: 0
+            hidden: true
+            on_click:
+              - script.execute:
+                  id: open_printer
+                  printer: ""
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "All printers"
+                  text_font: montserrat_14
+                  text_color: 0xFFFFFF
         # Shown when the app on the computer stops answering
         - obj:
             id: lost_box
@@ -897,6 +1044,14 @@ lvgl:
                   text_align: CENTER
                   text_font: montserrat_28
                   text_color: 0xFFFFFF
+              - label:
+                  align: BOTTOM_MID
+                  id: info_lbl
+                  y: -6
+                  text: ""
+                  text_align: CENTER
+                  text_font: montserrat_14
+                  text_color: 0x8B98A5
         # "Are you sure?" box; covers the page so nothing behind it can be tapped
         - obj:
             id: ask_box
@@ -1101,6 +1256,38 @@ lvgl:
             scrollable: false
             on_click:
               - script.execute: go_home
+    # Several printers on this screen: overview.h puts the cards and labels in these boxes
+    - id: overview_page
+      bg_color: 0x0B0F14
+      widgets:
+        - obj:
+            id: overview_box
+            x: 0
+            y: 0
+            width: 800
+            height: 480
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+    - id: wall_page
+      bg_color: 0x000000
+      widgets:
+        - image:
+            id: wall_img
+            x: 0
+            y: 0
+            src: wall_pic
+        - obj:
+            id: wall_box
+            x: 0
+            y: 0
+            width: 800
+            height: 480
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollable: false
     - id: cam2_page
       bg_color: 0x000000
       widgets:

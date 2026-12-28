@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1010" font-family="'Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Printer Screens: network paths, ports and who starts each connection</title>
+<desc id="d">The app is in the middle. By default a screen connects to the app on TCP 47865. In the other mode the app connects to the screen on TCP 47866 and no port is open for screens on the app's computer. The app always connects to the printers, on TCP 80 or 7125. Screens and printers never talk to each other.</desc>
+<defs>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1d4ed8"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#15803d"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker>
+<style>
+.h{font-size:26px;font-weight:700;fill:#0f172a}.z{font-size:15px;font-weight:700;fill:#475569}.b{font-size:18px;font-weight:700;fill:#0f172a}
+.t{font-size:14.5px;fill:#334155}.p{font-size:16px;font-weight:700}.m{text-anchor:middle}.c{font-size:14px;fill:#0f172a}.ch{font-size:14px;font-weight:700;fill:#0f172a}
+</style>
+</defs>
+<rect width="1400" height="1010" rx="14" fill="#f8fafc"/>
+<text x="30" y="44" class="h">Who connects to whom</text>
+<text x="30" y="70" class="t">An arrow points from the side that opens the connection to the side that listens. Answers come back on the same connection.</text>
+
+<!-- zones -->
+<rect x="30" y="95" width="350" height="545" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-dasharray="6 5"/>
+<text x="46" y="120" class="z">SCREENS (may be an IoT or guest network)</text>
+<rect x="640" y="95" width="730" height="545" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-dasharray="6 5"/>
+<text x="656" y="120" class="z">YOUR MAIN NETWORK</text>
+
+<!-- screens -->
+<rect x="50" y="140" width="310" height="150" rx="10" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+<text x="66" y="168" class="b">Screen, default mode</text>
+<text x="66" y="194" class="t">Listens on: nothing</text>
+<text x="66" y="216" class="t">Asks the app for its status about every</text>
+<text x="66" y="236" class="t">2 s, plus pictures and updates. Sends</text>
+<text x="66" y="256" class="t">Pause / Resume / Cancel presses.</text>
+
+<rect x="50" y="330" width="310" height="205" rx="10" fill="#fff" stroke="#15803d" stroke-width="2"/>
+<text x="66" y="358" class="b">Screen, app connects to it</text>
+<text x="66" y="384" class="t">Listens on: <tspan font-weight="700">TCP 47866</tspan></text>
+<text x="66" y="406" class="t">Same requests as above, sent back</text>
+<text x="66" y="426" class="t">through the app's open connections.</text>
+<rect x="66" y="444" width="278" height="74" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+<text x="78" y="467" class="t">Relay inside the screen:</text>
+<text x="78" y="487" class="t">127.0.0.1:47867 → waiting connection</text>
+<text x="78" y="507" class="t">(not reachable from the network)</text>
+<text x="205" y="575" class="t m" font-weight="700">Screens never talk to printers,</text>
+<text x="205" y="596" class="t m" font-weight="700">in either mode.</text>
+
+<!-- app -->
+<rect x="660" y="140" width="290" height="395" rx="10" fill="#fff" stroke="#0f172a" stroke-width="2.5"/>
+<text x="805" y="170" class="b m">Printer Screens</text>
+<text x="805" y="192" class="t m">the central server and console</text>
+<text x="805" y="212" class="t m">(Windows app or Docker)</text>
+<line x1="680" y1="228" x2="930" y2="228" stroke="#cbd5e1"/>
+<text x="680" y="254" class="t">Listens on:</text>
+<text x="680" y="276" class="t">• <tspan font-weight="700">TCP 47865</tspan>, for default-mode screens</text>
+<text x="680" y="298" class="t">• <tspan font-weight="700">TCP 8080</tspan>, web page (Docker only)</text>
+<rect x="680" y="372" width="250" height="118" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+<text x="692" y="396" class="t">With “Let screens connect to</text>
+<text x="692" y="416" class="t">this computer” turned off:</text>
+<text x="692" y="442" class="t" font-weight="700">47865 is closed. The app only</text>
+<text x="692" y="462" class="t" font-weight="700">makes outgoing connections</text>
+<text x="692" y="482" class="t" font-weight="700">to its screens.</text>
+
+<!-- printers, internet, browser -->
+<rect x="1150" y="140" width="200" height="200" rx="10" fill="#fff" stroke="#15803d" stroke-width="2"/>
+<text x="1250" y="170" class="b m">Printers</text>
+<text x="1250" y="192" class="t m">Klipper + Moonraker</text>
+<text x="1166" y="224" class="t">Listen on:</text>
+<text x="1166" y="246" class="t">• <tspan font-weight="700">TCP 80</tspan> (web, cameras)</text>
+<text x="1166" y="268" class="t">• <tspan font-weight="700">TCP 7125</tspan> (Moonraker)</text>
+<text x="1166" y="298" class="t">Never connect to the</text>
+<text x="1166" y="318" class="t">app or the screens.</text>
+<rect x="1150" y="395" width="200" height="140" rx="10" fill="#fff" stroke="#64748b" stroke-width="2"/>
+<text x="1250" y="423" class="b m">Internet (optional)</text>
+<text x="1166" y="450" class="t">GitHub: app updates</text>
+<text x="1166" y="472" class="t">ntfy: phone alerts</text>
+<text x="1166" y="494" class="t">Mail server: email alerts</text>
+<rect x="660" y="585" width="290" height="42" rx="10" fill="#fff" stroke="#64748b" stroke-width="2"/>
+<text x="805" y="612" class="t m"><tspan font-weight="700">Web browser</tspan> (Docker version only)</text>
+
+<!-- arrows -->
+<path d="M360 215H656" stroke="#1d4ed8" stroke-width="3.5" fill="none" marker-end="url(#ab)"/>
+<path d="M660 405H364" stroke="#15803d" stroke-width="3.5" fill="none" marker-end="url(#ag)"/>
+<path d="M950 215H1146" stroke="#15803d" stroke-width="3.5" fill="none" marker-end="url(#ag)"/>
+<path d="M950 465H1146" stroke="#64748b" stroke-width="2.5" stroke-dasharray="7 5" fill="none" marker-end="url(#as)"/>
+<path d="M805 585V539" stroke="#64748b" stroke-width="2.5" stroke-dasharray="7 5" fill="none" marker-end="url(#as)"/>
+<!-- router -->
+<rect x="497" y="95" width="26" height="545" rx="6" fill="#fed7aa" stroke="#ea580c"/>
+<text transform="translate(515 585) rotate(-90)" class="t" font-weight="700" fill="#9a3412">Router / firewall</text>
+<path d="M497 215H523" stroke="#1d4ed8" stroke-width="3.5"/><path d="M497 405H523" stroke="#15803d" stroke-width="3.5"/>
+<!-- arrow labels -->
+<text x="438" y="180" class="t m">Screen starts</text><text x="438" y="203" class="p m" fill="#1d4ed8">TCP 47865</text>
+<text x="581" y="203" class="t m">HTTP + key</text>
+<text x="581" y="370" class="t m">App starts</text><text x="581" y="393" class="p m" fill="#15803d">TCP 47866</text>
+<text x="438" y="393" class="t m">login, HTTP</text>
+<text x="1048" y="180" class="t m">App starts</text><text x="1048" y="203" class="p m" fill="#15803d">TCP 80 / 7125</text>
+<text x="1048" y="240" class="t m">status, pictures,</text><text x="1048" y="260" class="t m">cameras, control</text>
+<text x="1048" y="430" class="t m">App starts</text><text x="1048" y="453" class="p m" fill="#475569">TCP 443</text>
+<text x="1048" y="490" class="t m">mail: 465 or 587</text>
+<text x="816" y="566" class="p" fill="#475569">TCP 8080</text>
+
+<!-- table -->
+<text x="30" y="682" class="b">Firewall rules you need when the parts are on different networks</text>
+<rect x="30" y="698" width="1340" height="222" rx="8" fill="#fff" stroke="#cbd5e1"/>
+<rect x="31" y="699" width="1338" height="33" rx="7" fill="#e2e8f0"/>
+<g class="ch"><text x="46" y="721">From</text><text x="270" y="721">To</text><text x="480" y="721">Port</text><text x="690" y="721">Needed when</text></g>
+<g stroke="#e2e8f0"><path d="M31 769H1369M31 807H1369M31 845H1369M31 883H1369"/></g>
+<g class="c">
+<text x="46" y="756">Screen</text><text x="270" y="756">Printer Screens</text><text x="480" y="756">TCP 47865</text><text x="690" y="756">Default mode. Not needed when the app connects to every screen.</text>
+<text x="46" y="794">Printer Screens</text><text x="270" y="794">Screen</text><text x="480" y="794">TCP 47866</text><text x="690" y="794">“This computer connects to the screen” is on (Guition ESP32-P4 screens only for now).</text>
+<text x="46" y="832">Printer Screens</text><text x="270" y="832">Printer</text><text x="480" y="832">TCP 7125 and 80</text><text x="690" y="832">Always. 7125 for status and control, 80 for most cameras. Extra cameras use the port in their address.</text>
+<text x="46" y="870">Printer Screens</text><text x="270" y="870">Local network</text><text x="480" y="870">UDP 5353 (mDNS)</text><text x="690" y="870">Only for printers added by a .local name. It doesn't cross networks: use an IP address there.</text>
+<text x="46" y="908">Web browser</text><text x="270" y="908">Printer Screens</text><text x="480" y="908">TCP 8080</text><text x="690" y="908">Docker version only.</text>
+</g>
+<text x="30" y="950" class="t"><tspan font-weight="700">Not needed:</tspan> screen to printer, printer to screen, printer to Printer Screens, or anything incoming from the internet.</text>
+<text x="30" y="974" class="t"><tspan font-weight="700">First setup:</tspan> the Wi-Fi details and the screen's key go over the USB cable, not the network.</text>
+</svg>

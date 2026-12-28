@@ -37,6 +37,7 @@
   <section id="screens" hidden>
 <div class="ps-head"><div><h1>Printer Screens <small id="ver" style="font-size:14px;font-weight:400;color:var(--dim)"></small></h1><p id="status" style="margin:0"></p></div>
 <div class="row"><label class="check"><input type="checkbox" id="startup">Start with this computer (keeps screens working after a restart)</label>
+<label class="check" title="Off: no port is open for screens on this computer. Only screens it connects to itself keep working."><input type="checkbox" id="accept">Let screens connect to this computer</label>
 <label style="flex:none">Temperatures<select id="unit"><option value="C">°C</option><option value="F">°F</option></select></label></div></div>
 
 <section class="card" id="alert" role="alert" style="border:1px solid var(--amber)" hidden><h2 id="alertTitle"></h2><p id="alertText"></p><div class="acts"><button class="go" id="alertBtn"></button></div><div class="msg" id="alertMsg" role="status"></div></section>
@@ -53,14 +54,22 @@
 <label>API key (only if your printer needs one)<input id="apiKey" type="password" autocomplete="off"></label></div>
 <div class="acts" style="margin-top:14px"><button class="go" id="saveBtn">Test and add</button><button type="button" id="cancelEdit" hidden>Cancel</button></div><div class="msg" id="formMsg" role="status"></div></form></section>
 
+<section class="card" id="group" hidden><h2 id="groupTitle"></h2><p>One screen can show up to 4 printers. Tap one on the screen to open its pages and buttons; it goes back by itself after a while.</p>
+<div class="row"><label style="flex:0 1 380px">What the screen shows<select id="groupView"><option value="">Only this printer</option><option value="cards">All printers: state, progress and time left</option><option value="video">All cameras: only video, with the progress on top</option><option value="both">Both, taking turns</option></select></label></div>
+<div class="row" id="groupList" style="margin-top:12px"></div>
+<div class="acts" style="margin-top:14px"><button class="go" id="groupSave">Save</button><button type="button" id="groupClose">Close</button></div><div class="msg" id="groupMsg" role="status"></div></section>
+
 <section class="card" id="setup" hidden><h2 id="setupTitle"></h2>
-<ol><li>Plug the screen into this computer with a USB data cable.</li><li>Enter the Wi-Fi network the screen should use. It must be 2.4 GHz and the same network as this computer.</li><li>Click Install, then choose the screen's USB port.</li></ol>
+<ol><li>Plug the screen into this computer with a USB data cable.</li><li>Enter the Wi-Fi network the screen should use. It must be 2.4 GHz, and the same network as this computer unless you tick "This computer connects to the screen" below.</li><li>Click Install, then choose the screen's USB port.</li></ol>
 <form id="wifi"><div class="row"><label id="pickBox" hidden>Wi-Fi network<select id="ssidPick"></select></label>
 <label id="ssidBox">Wi-Fi network name<input id="ssid" maxlength="32" required autocomplete="off"></label>
 <div style="flex:1 1 180px"><label for="pass">Wi-Fi password</label><div style="display:flex;gap:8px;margin-top:4px"><input id="pass" type="password" maxlength="63" autocomplete="off" spellcheck="false" style="margin:0;flex:1;min-width:0"><button type="button" id="showPass" aria-controls="pass" aria-pressed="false" style="min-width:74px">Show</button></div></div></div>
 <p id="wifiNote" style="margin-top:8px"></p>
 <p>The password is sent to the screen over USB. It isn't saved on this computer.</p>
 <div class="row"><label style="flex:1 1 320px">Screen type<select id="board"></select></label></div>
+<div class="row" style="margin-top:12px"><label class="check"><input type="checkbox" id="linkOn">This computer connects to the screen (for a separate IoT or guest network)</label></div>
+<div id="linkBox" hidden><p style="margin-top:8px">The screen never connects to this computer. Your router must let this computer reach the screen on TCP port 47866. Give the screen a fixed address in your router. Guition ESP32-P4 screens only for now.</p>
+<div class="row"><label style="flex:0 1 320px">Screen's address (it shows it once it is on Wi-Fi)<input id="linkHost" maxlength="253" autocomplete="off" spellcheck="false" placeholder="192.168.40.20"></label><button type="button" id="linkSave">Save address</button></div></div>
 <p class="warn" id="modelWarn">Installing replaces everything on the screen.</p>
 <p class="muted" style="margin-top:4px">Don't see your screen? <a href="#" data-help="screen">Request it</a> and say which one you have.</p>
 <div class="acts"><button class="go" id="install">Install</button><button type="button" id="wifiOnly">Only change Wi-Fi settings</button><button type="button" id="rescan">Refresh Wi-Fi list</button><button type="button" id="closeSetup">Close</button></div></form>

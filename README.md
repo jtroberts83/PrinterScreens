@@ -51,7 +51,9 @@ Choose your screen in the app when you set it up. Each screen gets firmware made
 | Waveshare **ESP32-S3-Touch-LCD-4.3** | ESP32-S3 | 800 x 480 | 🧪 Untested |
 | Waveshare **ESP32-S3-Touch-LCD-7** | ESP32-S3 | 800 x 480 | 🧪 Untested |
 | Waveshare **ESP32-S3-Touch-LCD-5B** | ESP32-S3 | 1024 x 600 | 🧪 Untested |
-| Guition **JC1060P470** and **JC1060P470 V2** (7") | ESP32-P4 + C6 | 1024 x 600 | 🧪 Untested |
+| Guition **JC1060P470 V2 / V3** (7") | ESP32-P4 + C6 | 1024 x 600 | ✅ Tested (a V3) |
+| Guition **JC8012P4A1 V3** (10.1") | ESP32-P4 + C6 | 1280 x 800 | ✅ Tested |
+| Guition **JC1060P470** (7", first version) | ESP32-P4 + C6 | 1024 x 600 | 🧪 Untested |
 | Waveshare **ESP32-P4-WIFI6-Touch-LCD-7B** (7") | ESP32-P4 + C6 | 1024 x 600 | 🧪 Untested |
 
 - **Tested** means it has run on a real screen.
@@ -62,6 +64,8 @@ Choose your screen in the app when you set it up. Each screen gets firmware made
 - **Guition JC1060P470:** look at the label on the back. If it says **V2** or **V3**, choose the V2 entry. Use the USB-C port that
   Windows shows as a USB serial device. The first time it is set up, the screen updates its Wi-Fi chip: leave it plugged in while it
   says "Updating...".
+- **Guition JC8012P4A1 (10.1"):** only the one with **V3** on the label. The first version and the V2 have an older chip that this
+  firmware doesn't start on. If the picture is fine but touch doesn't react after installing, unplug the screen for a few seconds.
 - **Not supported:** tiny ESP32-C3 / C6 screens (about 1.5"-2"). They don't have the memory (PSRAM) for the pages and camera pictures.
 
 Have a different ESP32 touchscreen? **[Request it here](https://github.com/jtroberts83/PrinterScreens/issues/new?template=screen_request.yml)**: the form asks for everything needed to add it.
@@ -196,7 +200,7 @@ on the Screens tab. Click it; the screen updates itself over Wi-Fi in a minute o
 | The port is listed but won't open | Close other programs that use it (Arduino IDE, Cura, slicers with USB printing), then try again. |
 | "Could not start the installer on that port" | Hold the **BOOT** button on the screen, click **Install** again, and let go once installing starts. |
 | The screen says **Connecting to Wi-Fi** | The Wi-Fi name or password is wrong, or the network is 5 GHz only. Click **Set up a screen** and use **Only change Wi-Fi settings**. |
-| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. If the screen is on a separate network (guest or IoT Wi-Fi), the router must let it reach the PC on port 47865. |
+| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. If the screen is on a separate network (guest or IoT Wi-Fi), the router must let it reach the PC on port 47865. On the Guition ESP32-P4 screens you can turn it around: tick **This computer connects to the screen** in its setup, and let the PC reach the screen on TCP port 47866. |
 | "That device is a ..., but the ... has an ..." | The wrong **Screen type** is chosen. Pick the one that matches your screen. Nothing was changed. |
 | The picture or touch is wrong on an untested screen | Please [report a problem](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml) with your exact screen model and a photo. |
 | Test and add fails | Check the IP address in your browser first (`http://<ip>`), and that the port is 7125. Use **Find printers on my network** on the Add printer page. |
@@ -219,6 +223,14 @@ with your app version already filled in:
 - 🖥️ **[Request a screen](https://github.com/jtroberts83/PrinterScreens/issues/new?template=screen_request.yml)** that isn't supported yet
 - 💡 **[Suggest a feature](https://github.com/jtroberts83/PrinterScreens/issues/new?template=feature_request.yml)**
 - ❓ **[Ask a question](https://github.com/jtroberts83/PrinterScreens/issues/new?template=question.yml)**
+
+---
+
+## 🌐 Network and firewall
+
+[![Who connects to whom, and on which ports](docs/images/network-paths.svg)](docs/network.md)
+
+Screens or printers on a separate network (IoT, guest, VLAN)? See [Network: who connects to whom](docs/network.md).
 
 ---
 

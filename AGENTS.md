@@ -30,6 +30,7 @@ screen-preload.js    preload for the "virtual screen" window
 lib/
   core.js            createCore(): Store + Log + ScreenServer + MonitorHost; ALL shared handlers (Electron and Docker)
   server.js          ScreenServer: the HTTP server the ESP32 screens talk to (port 47865 by default)
+  screen-link.js     ScreenLink: outgoing connections to screens that can't reach this computer (see §4)
   moonraker.js       per-printer Moonraker client used for the screens (state, thumbnails, webcams, actions)
   boards.js          the list of supported touchscreens (ids MUST match firmware-source/make-boards.py)
   store.js           config.json in the user-data folder (printers, keys, port, pages…)
@@ -52,6 +53,7 @@ firmware-source/     ESPHome YAML: printer-screen.yaml (CrowPanel 5", the master
 test/                node:test suites (server, monitor, updater, headless, v060)
 tools/               build_release.py (Windows zip) + launcher/Launcher.cs (tiny exe that starts app/)
 docs/docker.md       Docker / Unraid / Proxmox guide
+docs/network.md      who connects to whom, ports and firewall rules (diagram: docs/images/network-paths.svg)
 .github/workflows/   ci.yml (tests + `esphome config` on every YAML), codeql, dependency audit, gitleaks,
                      docker.yml (image to ghcr.io on v* tags), release-scan.yml (ClamAV + SHA256SUMS on releases)
 ```
@@ -132,18 +134,42 @@ Code: `ui/ui.src.js` `run()`, `ui/serial.mjs`, `lib/core.js` handler `screen-set
 | `GET fw/<key>.bin` | OTA update (the key is in the path because the updater can't send headers) |
 | `POST action/pause` · `resume` · `cancel` | Print actions from the screen's buttons, confirmed on the screen |
 
+**Several printers on one screen** (`printer.group = { ids, view }`, `groupOf()` in `lib/server.js` ⇄ `firmware-source/overview.h`):
+- `state` then also has `multi` (view and a short list of printers) and `me` (whose state this is). `?p=<printer id>` on
+  `state`, `detail`, the pictures and `action/…` picks one of the group; any other id gets a 404.
+- `GET wall.jpg`: the first camera of each printer in one JPEG (`lib/wall.js`, joined in a worker). `cells()` there and
+  `place_()` in `overview.h` must give the same places.
+- **Actions must name the printer.** With a group, `action/…` without `?p=` is refused (409). The firmware sends the printer
+  whose state is on the home page (`shown`, kept in `ask_for` while the question is open), and turns the buttons off when
+  another printer is opened until its state has arrived. Keep it that way: the wrong printer must never be paused.
+
+**Screens the app connects to** (`lib/screen-link.js` ⇄ `firmware-source/reverse_link.h`; Guition ESP32-P4 boards only so far, `link: true` in `boards.js`):
+- For printers with `screenLink` and `screenHost`, the app keeps 4 connections waiting on the screen's TCP port 47866.
+  Setup gives the screen the server address `http://127.0.0.1:47867`: its own relay, which puts each of its normal HTTP
+  requests on a waiting connection and keeps it for the next one. The app hands that socket to `ScreenServer.serve()`, so the API above is the same.
+- Login: HMAC-SHA256 both ways over two nonces with the screen's key. After that it is plain HTTP with `X-Screen-Key`, as
+  without the link: someone able to capture traffic between the two can read the key.
+- **Don't go back to one connection per request.** A router between the two can drop a new connection from a port number it
+  still remembers; the packet never reaches the screen, the waiting connections run out and the screen stalls for up to 10 s
+  (measured: 2 stalls in 12 minutes; none in 15 with reuse). The relay finds the end of an answer by its `Content-Length`,
+  so every answer of `lib/server.js` needs one.
+- `acceptScreens: false` in `config.json` ("Let screens connect to this computer" off) means no listening port at all.
+- The "not connected" page shows details (`info_lbl`). `${board_id}` and `// @board-details` are filled in by
+  `make-boards.py`. Never put the Wi-Fi password or the key there.
+
 ## 5. Supported boards and adding a new one
 
 `lib/boards.js` ⇄ `firmware-source/make-boards.py` `BOARDS` (the ids must match).
 
 | id | Board | Chip | Size |
 | --- | --- | --- | --- |
-| crowpanel5 | Elecrow CrowPanel 5.0" (the only board tested on real hardware so far) | S3 | 800×480 |
+| crowpanel5 | Elecrow CrowPanel 5.0" (tested by the author) | S3 | 800×480 |
 | sunton-8048s050 | Sunton/Guition ESP32-8048S050 5" | S3 | 800×480 |
 | sunton-8048s070 | Sunton/Guition ESP32-8048S070 7" | S3 | 800×480 |
 | ws-s3-4.3 / ws-s3-7 | Waveshare ESP32-S3-Touch-LCD-4.3 / -7 (use the UART port) | S3 | 800×480 |
 | ws-s3-5b | Waveshare ESP32-S3-Touch-LCD-5B | S3 | 1024×600 |
-| jc1060p470 / -v2 | Guition JC1060P470 7" (P4 + C6 for Wi-Fi) | P4 | 1024×600 |
+| jc1060p470 / -v2 | Guition JC1060P470 7" (P4 + C6 for Wi-Fi); -v2 tested on a board labelled V3 | P4 | 1024×600 |
+| jc8012p4a1-v3 | Guition JC8012P4A1 V3 10.1" (P4 rev3 + C6); 800×1280 panel turned by LVGL (`rotation` in `BOARDS`), GSL3680 touch; tested | P4 | 1280×800 |
 | p4-7b | Waveshare ESP32-P4-WIFI6-Touch-LCD-7B | P4 | 1024×600 |
 
 **`make-boards.py`** reads `printer-screen.yaml` and, for each board, replaces the hardware sections
