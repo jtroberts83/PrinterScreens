@@ -236,10 +236,7 @@ touchscreen:
     id: touch
     update_interval: 16ms
     reset_pin: GPIO22
-    interrupt_pin: GPIO21
-    transform:
-      swap_xy: true
-      mirror_y: true
+    interrupt_pin: GPIO21       # reports 1024 x 600 the same way round as the picture: no transform
 """
 
 

@@ -32,3 +32,12 @@ test('Guition P4 firmware updates an old radio chip once the screen is set up, a
     assert.match(block, /id\(radio_tries\) < 3/); assert.match(y, /- id: radio_tries[^\n]*\n +type: int\r?\n +restore_value: true/);
   }
 });
+
+// Recorded on a JC1060P470 labelled V3 (V2 firmware): the GT911 reports 1024 x 600 the same way round as the picture. Turning
+// it made a tap at the top right land on the thumbnail at the top left, and moved the Pause and Cancel buttons.
+test('Guition JC1060P470: touches are used as the panel reports them', () => {
+  for (const v of ['jc1060p470', 'jc1060p470-v2']) {
+    const y = fs.readFileSync(path.join(__dirname, '..', 'firmware-source', `printer-screen-${v}.yaml`), 'utf8').replace(/\r/g, '');
+    const touch = /^touchscreen:\n(?: .*\n)+/m.exec(y)[0]; assert.match(touch, /gt911/); assert.doesNotMatch(touch, /^ *(transform|swap_xy|mirror_[xy]):/m);
+  }
+});

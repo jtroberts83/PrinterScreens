@@ -25,6 +25,7 @@ The app's update window shows the sections newer than the version you have.
   firmware only took its settings on the separate UART, so setup never got an answer. The app then kept reopening the
   port, and each time that restarted the screen: it looked like a reboot loop. The firmware now answers on both, and the
   app keeps the port open while it waits.
+- **Guition JC1060P470: touch lands where you tap.** Taps were turned a quarter, so the buttons didn't answer in their place.
 - **Guition JC1060P470: Wi-Fi works with the Wi-Fi chip's factory firmware.** Boards come with older firmware on their
   ESP32-C6 than the screen needs, and then find no networks at all. The screen now updates that chip by itself (about 15
   seconds, "Updating... Don't unplug the screen") right after it is set up.
