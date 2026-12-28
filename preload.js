@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const call = (name) => (...a) => ipcRenderer.invoke(name, ...a);
 contextBridge.exposeInMainWorld('app', {
   state: call('state'), testPrinter: call('test-printer'), savePrinter: call('save-printer'), removePrinter: call('remove-printer'),
-  setUnit: call('set-unit'), screenSetup: call('screen-setup'), firmware: call('firmware'), setStartup: call('set-startup'), movePort: call('move-port'), openVirtual: call('open-virtual'), setPages: call('set-pages'), updateScreen: call('update-screen'), wifiNetworks: call('wifi-networks'), allowFirewall: call('allow-firewall'), setScreenLink: call('set-screen-link'), setAcceptScreens: call('set-accept-screens'),
+  setUnit: call('set-unit'), screenSetup: call('screen-setup'), firmware: call('firmware'), setStartup: call('set-startup'), movePort: call('move-port'), openVirtual: call('open-virtual'), setPages: call('set-pages'), updateScreen: call('update-screen'), wifiNetworks: call('wifi-networks'), allowFirewall: call('allow-firewall'), setScreenLink: call('set-screen-link'), setAcceptScreens: call('set-accept-screens'), setScreenGroup: call('set-screen-group'),
   // find printers on the network; diagnostics (verbose logging, a cleaned-up log for bug reports)
   discover: call('discover'), logSettings: call('log-settings'), setVerbose: call('log-verbose'), logTail: call('log-tail'), openLog: call('log-open'), logClient: (level, text) => ipcRenderer.invoke('log-client', level, text),
   onPorts: (f) => ipcRenderer.on('ports', (_e, list) => f(list)), pickPort: (id) => ipcRenderer.send('pick-port', id),

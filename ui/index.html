@@ -54,6 +54,11 @@
 <label>API key (only if your printer needs one)<input id="apiKey" type="password" autocomplete="off"></label></div>
 <div class="acts" style="margin-top:14px"><button class="go" id="saveBtn">Test and add</button><button type="button" id="cancelEdit" hidden>Cancel</button></div><div class="msg" id="formMsg" role="status"></div></form></section>
 
+<section class="card" id="group" hidden><h2 id="groupTitle"></h2><p>One screen can show up to 4 printers. Tap one on the screen to open its pages and buttons; it goes back by itself after a while.</p>
+<div class="row"><label style="flex:0 1 380px">What the screen shows<select id="groupView"><option value="">Only this printer</option><option value="cards">All printers: state, progress and time left</option><option value="video">All cameras: only video, with the progress on top</option><option value="both">Both, taking turns</option></select></label></div>
+<div class="row" id="groupList" style="margin-top:12px"></div>
+<div class="acts" style="margin-top:14px"><button class="go" id="groupSave">Save</button><button type="button" id="groupClose">Close</button></div><div class="msg" id="groupMsg" role="status"></div></section>
+
 <section class="card" id="setup" hidden><h2 id="setupTitle"></h2>
 <ol><li>Plug the screen into this computer with a USB data cable.</li><li>Enter the Wi-Fi network the screen should use. It must be 2.4 GHz, and the same network as this computer unless you tick "This computer connects to the screen" below.</li><li>Click Install, then choose the screen's USB port.</li></ol>
 <form id="wifi"><div class="row"><label id="pickBox" hidden>Wi-Fi network<select id="ssidPick"></select></label>

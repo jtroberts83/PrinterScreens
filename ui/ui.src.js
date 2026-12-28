@@ -38,7 +38,7 @@ async function refresh() {
     const d = el('div', '', { className: 'p' }), t = document.createElement('div'), a = el('div', '', { className: 'acts' });
     t.append(el('button', r.name, { className: 'link', title: 'Open the virtual screen', onclick: () => window.app.openVirtual(r.id) }), el('div', r.line), el('div', r.screen, { className: r.cls }));
     if (r.old || r.updating) a.append(el('button', r.updating ? 'Update waiting...' : 'Update screen', { className: 'go', disabled: r.updating, onclick: async () => { await window.app.updateScreen(r.id); refresh(); } }));
-    a.append(el('button', 'View screen', { onclick: () => window.app.openVirtual(r.id) }), el('button', 'Set up a screen', { onclick: () => openSetup(r) }), el('button', 'Edit', { onclick: () => startEdit(r) }), el('button', 'Remove', { className: 'bad', onclick: async () => { if (busy) return; if (confirm(`Remove ${r.name}? Its screen will stop working until you set it up again.`)) { await window.app.removePrinter(r.id); if (target === r.id) $('setup').hidden = true; refresh(); } } }));
+    a.append(el('button', 'View screen', { onclick: () => window.app.openVirtual(r.id) }), el('button', 'Set up a screen', { onclick: () => openSetup(r) }), el('button', 'Printers on it', { title: 'Show several printers on this screen', onclick: () => openGroup(r) }), el('button', 'Edit', { onclick: () => startEdit(r) }), el('button', 'Remove', { className: 'bad', onclick: async () => { if (busy) return; if (confirm(`Remove ${r.name}? Its screen will stop working until you set it up again.`)) { await window.app.removePrinter(r.id); if (target === r.id) $('setup').hidden = true; refresh(); } } }));
     d.append(t, a); return d;
   }) : [el('p', 'No printers yet. Add your first one below.')]));
 }
@@ -86,6 +86,20 @@ $('form').onsubmit = async (e) => {
     const name = $('name').value, was = editing; endEdit(); await refresh();
     if (was) say(m, 'Saved. Its screen switches over by itself.', 'good'); else { say(m, 'Connected and added.', 'good'); openSetup({ id, name }); }
   } catch (x) { say(m, x.message, 'err'); } finally { b.disabled = false; }
+};
+
+// Several printers on one screen
+let groupFor = null;
+function openGroup(r) {
+  const s = last, p = s && s.printers.find((x) => x.id === r.id); if (!p) return; groupFor = r.id; const g = p.group || { ids: s.printers.slice(0, 4).map((x) => x.id), view: '' };
+  $('groupTitle').textContent = `Printers on the screen of ${p.name}`; $('groupView').value = g.view; say($('groupMsg'), '');
+  $('groupList').replaceChildren(...s.printers.map((x) => { const l = el('label', '', { className: 'check' }); l.append(el('input', '', { type: 'checkbox', value: x.id, checked: g.ids.includes(x.id) }), x.name); return l; }));
+  $('groupView').onchange(); $('group').hidden = false; $('group').scrollIntoView({ behavior: 'smooth' });
+}
+$('groupView').onchange = () => { $('groupList').hidden = !$('groupView').value; };
+$('groupClose').onclick = () => { $('group').hidden = true; };
+$('groupSave').onclick = async () => {
+  try { await ask(window.app.setScreenGroup(groupFor, [...$('groupList').querySelectorAll('input:checked')].map((x) => x.value), $('groupView').value)); say($('groupMsg'), 'Saved. The screen changes within a few seconds. If it doesn\'t, its firmware is older: install it again with "Set up a screen".', 'good'); refresh(); } catch (x) { say($('groupMsg'), x.message, 'err'); }
 };
 
 function openSetup(p) { if (busy) return; showPass(false); target = p.id; $('setupTitle').textContent = `Set up the screen for ${p.name}`; $('setup').hidden = false; $('ports').hidden = $('bar').hidden = true; say($('setupMsg'), ''); const q = (last && last.printers.find((x) => x.id === p.id)) || {}; $('linkOn').checked = !!q.screenLink || !!(last && !last.acceptScreens); $('linkHost').value = q.screenHost || ''; $('linkBox').hidden = !$('linkOn').checked; $('setup').scrollIntoView({ behavior: 'smooth' }); loadWifi(); }

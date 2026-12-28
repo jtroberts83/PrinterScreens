@@ -21,6 +21,10 @@ The app's update window shows the sections newer than the version you have.
 - **Setting up a screen restarts it properly after installing.** ESP32-P4 screens (Guition JC1060P470, Waveshare 7B) are
   restarted from the inside, whatever the board's wiring; other boards get several restart methods, and if the screen
   still doesn't answer you're asked to press its RESET button or replug it, and setup carries on by itself.
+- **One screen, up to 4 printers.** Click **Printers on it** next to a printer on the Screens tab and choose what its screen
+  shows: **all printers** (a card each with state, progress and time left), **all cameras** (only video, with the progress
+  on top), or both in turn. Tap a printer to open its own pages and buttons; the screen goes back after 2 minutes. The
+  "Are you sure?" question says which printer it is about. Needs the new firmware on the screen.
 - **Screens on a separate network (IoT or guest Wi-Fi): the app can connect to the screen** instead of the screen connecting
   to the app. Tick "This computer connects to the screen" when you set it up. Untick **Let screens connect to this
   computer** and no port is open for screens on your PC at all. Guition JC1060P470 for now.
