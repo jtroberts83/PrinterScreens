@@ -10,6 +10,7 @@
 #include <string>
 #include "esp_heap_caps.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "esphome/components/sha256/sha256.h"
 #include "esphome/core/hal.h"
 #include "freertos/FreeRTOS.h"
@@ -25,6 +26,10 @@ static constexpr uint16_t LINK_PORT = 47866, LOCAL_PORT = 47867;
 static constexpr int MAX_CONNS = 8, MAX_HELLO = 3, MAX_PIPES = 5;
 static constexpr size_t BUF = 4096;
 static constexpr uint32_t HELLO_MS = 5000;
+// A request from the screen waits this long for a connection to the computer, then is closed unsent: less than the
+// screen's own 4 s timeout, so a request it has given up on (a pause, say) is never delivered later
+static constexpr uint32_t QUEUE_MS = 2500;
+static constexpr int MAX_QUEUED = 4;
 
 inline std::string hex(const uint8_t *d, size_t n) {
   static const char *const H = "0123456789abcdef";
@@ -92,7 +97,7 @@ class Relay {
         if (e == std::string::npos) { if (this->head.size() > 2048) this->body = true; return; }     // not ours: never used again
         this->body = true;
         n -= e + 4 - had; this->head.resize(e + 2);
-        for (auto &c : this->head) c = tolower(c);
+        for (auto &c : this->head) c = (char) tolower((unsigned char) c);
         size_t at = this->head.find("\r\ncontent-length:");
         this->known = at != std::string::npos;
         if (this->known) this->left = strtoul(this->head.c_str() + at + 17, nullptr, 10);
@@ -164,6 +169,9 @@ class Relay {
     if (c == nullptr) { close(fd); return; }
     uint8_t r[16];
     esp_fill_random(r, sizeof(r));
+    // also mix in the time and a count, in case the random source is weak on this chip before the radio is up
+    static uint32_t count = 0; uint64_t t = (uint64_t) esp_timer_get_time() ^ ((uint64_t) ++count << 40);
+    for (int i = 0; i < 8; i++) r[i] ^= (uint8_t) (t >> (8 * i));
     c->fd = fd; c->state = HELLO; c->since = esphome::millis(); c->nonce = hex(r, 16); c->line.clear();
     if (!say(fd, "PSLINK1 " + c->nonce + "\n")) drop(*c);
   }
@@ -210,8 +218,8 @@ class Relay {
     int top = link;
     auto watch = [&](int fd, fd_set *s) { FD_SET(fd, s); top = std::max(top, fd); };
     watch(link, &rd);
-    // The screen's request waits in the listen queue until there is a connection to put it on
-    if (this->count_(WAITING) > 0 && this->free_pipe_() != nullptr) watch(local, &rd);
+    // The screen's requests are taken at once and wait in queued_ (at most QUEUE_MS) for a connection to put them on
+    watch(local, &rd);
     for (auto &c : this->conns_) if (c.state != FREE) watch(c.fd, &rd);
     for (auto &p : this->pipes_) {
       if (p.fd[0] < 0) continue;
@@ -221,23 +229,42 @@ class Relay {
       }
     }
     timeval t = {1, 0};
+    if (this->queued_count_()) { t.tv_sec = 0; t.tv_usec = 100000; }
     int n = select(top + 1, &rd, &wr, nullptr, &t);
     if (n < 0) { vTaskDelay(pdMS_TO_TICKS(50)); return; }
     if (n > 0) {
       for (auto &p : this->pipes_) if (p.fd[0] >= 0 && !move(p, &rd, &wr)) this->finish_(p);
       for (auto &c : this->conns_) if (c.state != FREE && FD_ISSET(c.fd, &rd)) this->hear_(c);
       if (FD_ISSET(local, &rd)) {
-        Conn *c = this->oldest_(WAITING);              // it may just have gone
-        Pipe *p = this->free_pipe_();
-        int fd = c != nullptr && p != nullptr ? accept_on(local) : -1;
-        if (fd >= 0) { p->fd[0] = fd; p->fd[1] = c->fd; c->fd = -1; drop(*c); }
+        int fd = accept_on(local);
+        if (fd < 0) vTaskDelay(pdMS_TO_TICKS(50));     // e.g. out of sockets: don't spin on a queue that stays ready
+        else {
+          Queued *q = nullptr;
+          for (auto &x : this->queued_) if (x.fd < 0) { q = &x; break; }
+          if (q == nullptr) close(fd); else { q->fd = fd; q->since = esphome::millis(); }
+        }
       }
-      if (FD_ISSET(link, &rd)) { int fd = accept_on(link); if (fd >= 0) this->greet_(fd); }
+      if (FD_ISSET(link, &rd)) { int fd = accept_on(link); if (fd >= 0) this->greet_(fd); else vTaskDelay(pdMS_TO_TICKS(50)); }
+    }
+    // Queued requests, oldest first: onto a waiting connection, or closed unsent once too old
+    for (;;) {
+      Queued *q = nullptr;
+      for (auto &x : this->queued_) if (x.fd >= 0 && (q == nullptr || (int32_t) (x.since - q->since) < 0)) q = &x;
+      if (q == nullptr) break;
+      if (esphome::millis() - q->since > QUEUE_MS) { close(q->fd); q->fd = -1; continue; }
+      Conn *c = this->oldest_(WAITING);
+      Pipe *p = this->free_pipe_();
+      if (c == nullptr || p == nullptr) break;
+      p->fd[0] = q->fd; p->fd[1] = c->fd; q->fd = -1; c->fd = -1; drop(*c);
     }
     for (auto &c : this->conns_) if (c.state == HELLO && esphome::millis() - c.since > HELLO_MS) drop(c);
   }
 
+  struct Queued { int fd{-1}; uint32_t since{0}; };
+  int queued_count_() { int n = 0; for (auto &x : this->queued_) n += x.fd >= 0; return n; }
+
   std::string id_, key_;
+  Queued queued_[MAX_QUEUED];
   Conn conns_[MAX_CONNS];
   Pipe pipes_[MAX_PIPES];
 };

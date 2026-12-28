@@ -14,7 +14,7 @@
 #   POST <url>/screen/<id>/action/...  pause / resume / cancel (after a confirmation)
 
 substitutions:
-  fw_version: "0.2.3"
+  fw_version: "0.3.0"
   board_id: jc8012p4a1-v3
 
 esphome:
@@ -423,7 +423,7 @@ script:
     mode: restart
     then:
       - delay: 1500ms
-      - lambda: 'global_preferences->sync();'
+      - lambda: 'id(radio_tries) = 0; global_preferences->sync();'
       - lambda: |-
           #ifdef PS_NATIVE_USB
           if (id(cfg_native)) { native_usb::write("PSOK\n"); return; }

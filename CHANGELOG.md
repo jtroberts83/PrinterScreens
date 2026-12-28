@@ -39,6 +39,11 @@ The app's update window shows the sections newer than the version you have.
 - **Guition JC1060P470: Wi-Fi works with the Wi-Fi chip's factory firmware.** Boards come with older firmware on their
   ESP32-C6 than the screen needs, and then find no networks at all. The screen now updates that chip by itself (about 15
   seconds, "Updating... Don't unplug the screen") right after it is set up.
+- **Screen firmware 0.3.0 for every screen**, so they all get the new pages ("Update screen" offers it). On the screen link,
+  a request the screen has given up on (a Pause, say) is never sent later when the connection comes back; the Wi-Fi chip's
+  update gets 3 new tries after each setup; the relay can't spin and restart the screen.
+- Screen setup: **cancelling no longer changes the link setting**, and "Only change Wi-Fi settings" won't give a screen
+  without the link the link's address. Two apps linked to one screen back off instead of reconnecting in a loop.
 - **Diagnostics** in Settings: **verbose logging**, and **Copy the log for a bug report**. Logs and anything put in a bug
   report are cleaned first: API keys, screen keys, passwords and tokens removed, Windows user name and e-mail replaced,
   home-network addresses shortened.

@@ -103,3 +103,10 @@ test('screen link: a connection that gets no answer is replaced soon, and isn’
   const l = new ScreenLink({ host: '127.0.0.1', port: scr.port, id: 'p1', key: KEY, idle: 4, helloMs: 150, serve() {}, log: { info: (...a) => said.push(a.join(' ')), debug() {}, error() {} } }); l.start();
   try { await until(() => scr.waiting.length === 4, 2000); assert.equal(l.error, ''); assert.ok(!said.some((x) => /answer/.test(x)), said.join()); } finally { l.stop(); scr.close(); }
 });
+
+test('screen link: a screen that drops connections right after login gets backoff, not a reconnect loop', async () => {
+  const scr = await fakeScreen(); let logins = 0;
+  const drop = setInterval(() => { while (scr.waiting.length) { logins++; scr.waiting.shift().destroy(); } }, 5);
+  const l = new ScreenLink({ host: '127.0.0.1', port: scr.port, id: 'p1', key: KEY, idle: 4, serve: (s) => s.resume() }); l.start();
+  try { await wait(2000); assert.ok(logins < 40, `${logins} logins in 2 s`); } finally { clearInterval(drop); l.stop(); scr.close(); }
+});
