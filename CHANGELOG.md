@@ -21,6 +21,11 @@ The app's update window shows the sections newer than the version you have.
 - **Setting up a screen restarts it properly after installing.** ESP32-P4 screens (Guition JC1060P470, Waveshare 7B) are
   restarted from the inside, whatever the board's wiring; other boards get several restart methods, and if the screen
   still doesn't answer you're asked to press its RESET button or replug it, and setup carries on by itself.
+- **Screens on a separate network (IoT or guest Wi-Fi): the app can connect to the screen** instead of the screen connecting
+  to the app. Tick "This computer connects to the screen" when you set it up. Untick **Let screens connect to this
+  computer** and no port is open for screens on your PC at all. Guition JC1060P470 for now.
+- **A screen that isn't connected shows what you need to find out why**: its address, Wi-Fi name and signal, where it looks
+  for the app, model, firmware version and build date, chip, MAC address and how long it has been running.
 - **Guition JC1060P470 screens can be set up over their own USB-C port.** That port is the ESP32-P4's built-in USB, but the
   firmware only took its settings on the separate UART, so setup never got an answer. The app then kept reopening the
   port, and each time that restarted the screen: it looked like a reboot loop. The firmware now answers on both, and the

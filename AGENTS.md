@@ -30,6 +30,7 @@ screen-preload.js    preload for the "virtual screen" window
 lib/
   core.js            createCore(): Store + Log + ScreenServer + MonitorHost; ALL shared handlers (Electron and Docker)
   server.js          ScreenServer: the HTTP server the ESP32 screens talk to (port 47865 by default)
+  screen-link.js     ScreenLink: outgoing connections to screens that can't reach this computer (see §4)
   moonraker.js       per-printer Moonraker client used for the screens (state, thumbnails, webcams, actions)
   boards.js          the list of supported touchscreens (ids MUST match firmware-source/make-boards.py)
   store.js           config.json in the user-data folder (printers, keys, port, pages…)
@@ -52,6 +53,7 @@ firmware-source/     ESPHome YAML: printer-screen.yaml (CrowPanel 5", the master
 test/                node:test suites (server, monitor, updater, headless, v060)
 tools/               build_release.py (Windows zip) + launcher/Launcher.cs (tiny exe that starts app/)
 docs/docker.md       Docker / Unraid / Proxmox guide
+docs/network.md      who connects to whom, ports and firewall rules (diagram: docs/images/network-paths.svg)
 .github/workflows/   ci.yml (tests + `esphome config` on every YAML), codeql, dependency audit, gitleaks,
                      docker.yml (image to ghcr.io on v* tags), release-scan.yml (ClamAV + SHA256SUMS on releases)
 ```
@@ -131,6 +133,20 @@ Code: `ui/ui.src.js` `run()`, `ui/serial.mjs`, `lib/core.js` handler `screen-set
 | `GET thumb.png`, `layers.png`, `cam1.jpg`, `cam2.jpg` | Pictures, resized to the board's size |
 | `GET fw/<key>.bin` | OTA update (the key is in the path because the updater can't send headers) |
 | `POST action/pause` · `resume` · `cancel` | Print actions from the screen's buttons, confirmed on the screen |
+
+**Screens the app connects to** (`lib/screen-link.js` ⇄ `firmware-source/reverse_link.h`; Guition JC1060P470 only so far):
+- For printers with `screenLink` and `screenHost`, the app keeps 4 connections waiting on the screen's TCP port 47866.
+  Setup gives the screen the server address `http://127.0.0.1:47867`: its own relay, which puts each of its normal HTTP
+  requests on a waiting connection and keeps it for the next one. The app hands that socket to `ScreenServer.serve()`, so the API above is the same.
+- Login: HMAC-SHA256 both ways over two nonces with the screen's key. After that it is plain HTTP with `X-Screen-Key`, as
+  without the link: someone able to capture traffic between the two can read the key.
+- **Don't go back to one connection per request.** A router between the two can drop a new connection from a port number it
+  still remembers; the packet never reaches the screen, the waiting connections run out and the screen stalls for up to 10 s
+  (measured: 2 stalls in 12 minutes; none in 15 with reuse). The relay finds the end of an answer by its `Content-Length`,
+  so every answer of `lib/server.js` needs one.
+- `acceptScreens: false` in `config.json` ("Let screens connect to this computer" off) means no listening port at all.
+- The "not connected" page shows details (`info_lbl`). `${board_id}` and `// @board-details` are filled in by
+  `make-boards.py`. Never put the Wi-Fi password or the key there.
 
 ## 5. Supported boards and adding a new one
 

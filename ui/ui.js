@@ -2926,8 +2926,8 @@
     s.bi_valid = 0;
     init_block(s);
   };
-  var _tr_stored_block$1 = (s, buf, stored_len, last) => {
-    send_bits(s, (STORED_BLOCK << 1) + (last ? 1 : 0), 3);
+  var _tr_stored_block$1 = (s, buf, stored_len, last2) => {
+    send_bits(s, (STORED_BLOCK << 1) + (last2 ? 1 : 0), 3);
     bi_windup(s);
     put_short(s, stored_len);
     put_short(s, ~stored_len);
@@ -2941,7 +2941,7 @@
     send_code(s, END_BLOCK, static_ltree);
     bi_flush(s);
   };
-  var _tr_flush_block$1 = (s, buf, stored_len, last) => {
+  var _tr_flush_block$1 = (s, buf, stored_len, last2) => {
     let opt_lenb, static_lenb;
     let max_blindex = 0;
     if (s.level > 0) {
@@ -2960,17 +2960,17 @@
       opt_lenb = static_lenb = stored_len + 5;
     }
     if (stored_len + 4 <= opt_lenb && buf !== -1) {
-      _tr_stored_block$1(s, buf, stored_len, last);
+      _tr_stored_block$1(s, buf, stored_len, last2);
     } else if (s.strategy === Z_FIXED$1 || static_lenb === opt_lenb) {
-      send_bits(s, (STATIC_TREES << 1) + (last ? 1 : 0), 3);
+      send_bits(s, (STATIC_TREES << 1) + (last2 ? 1 : 0), 3);
       compress_block(s, static_ltree, static_dtree);
     } else {
-      send_bits(s, (DYN_TREES << 1) + (last ? 1 : 0), 3);
+      send_bits(s, (DYN_TREES << 1) + (last2 ? 1 : 0), 3);
       send_all_trees(s, s.l_desc.max_code + 1, s.d_desc.max_code + 1, max_blindex + 1);
       compress_block(s, s.dyn_ltree, s.dyn_dtree);
     }
     init_block(s);
-    if (last) {
+    if (last2) {
       bi_windup(s);
     }
   };
@@ -3208,8 +3208,8 @@
       s.pending_out = 0;
     }
   };
-  var flush_block_only = (s, last) => {
-    _tr_flush_block(s, s.block_start >= 0 ? s.block_start : -1, s.strstart - s.block_start, last);
+  var flush_block_only = (s, last2) => {
+    _tr_flush_block(s, s.block_start >= 0 ? s.block_start : -1, s.strstart - s.block_start, last2);
     s.block_start = s.strstart;
     flush_pending(s.strm);
   };
@@ -3335,7 +3335,7 @@
   };
   var deflate_stored = (s, flush) => {
     let min_block = s.pending_buf_size - 5 > s.w_size ? s.w_size : s.pending_buf_size - 5;
-    let len, left, have, last = 0;
+    let len, left, have, last2 = 0;
     let used = s.strm.avail_in;
     do {
       len = 65535;
@@ -3354,8 +3354,8 @@
       if (len < min_block && (len === 0 && flush !== Z_FINISH$3 || flush === Z_NO_FLUSH$2 || len !== left + s.strm.avail_in)) {
         break;
       }
-      last = flush === Z_FINISH$3 && len === left + s.strm.avail_in ? 1 : 0;
-      _tr_stored_block(s, 0, 0, last);
+      last2 = flush === Z_FINISH$3 && len === left + s.strm.avail_in ? 1 : 0;
+      _tr_stored_block(s, 0, 0, last2);
       s.pending_buf[s.pending - 4] = len;
       s.pending_buf[s.pending - 3] = len >> 8;
       s.pending_buf[s.pending - 2] = ~len;
@@ -3378,7 +3378,7 @@
         s.strm.avail_out -= len;
         s.strm.total_out += len;
       }
-    } while (last === 0);
+    } while (last2 === 0);
     used -= s.strm.avail_in;
     if (used) {
       if (used >= s.w_size) {
@@ -3406,7 +3406,7 @@
     if (s.high_water < s.strstart) {
       s.high_water = s.strstart;
     }
-    if (last) {
+    if (last2) {
       return BS_FINISH_DONE;
     }
     if (flush !== Z_NO_FLUSH$2 && flush !== Z_FINISH$3 && s.strm.avail_in === 0 && s.strstart === s.block_start) {
@@ -3442,12 +3442,12 @@
     left = s.strstart - s.block_start;
     if (left >= min_block || (left || flush === Z_FINISH$3) && flush !== Z_NO_FLUSH$2 && s.strm.avail_in === 0 && left <= have) {
       len = left > have ? have : left;
-      last = flush === Z_FINISH$3 && s.strm.avail_in === 0 && len === left ? 1 : 0;
-      _tr_stored_block(s, s.block_start, len, last);
+      last2 = flush === Z_FINISH$3 && s.strm.avail_in === 0 && len === left ? 1 : 0;
+      _tr_stored_block(s, s.block_start, len, last2);
       s.block_start += len;
       flush_pending(s.strm);
     }
-    return last ? BS_FINISH_STARTED : BS_NEED_MORE;
+    return last2 ? BS_FINISH_STARTED : BS_NEED_MORE;
   };
   var deflate_fast = (s, flush) => {
     let hash_head;
@@ -4600,7 +4600,7 @@
   var TYPE$1 = 16191;
   var inffast = function inflate_fast(strm, start) {
     let _in;
-    let last;
+    let last2;
     let _out;
     let beg;
     let end;
@@ -4625,7 +4625,7 @@
     const state = strm.state;
     _in = strm.next_in;
     input = strm.input;
-    last = _in + (strm.avail_in - 5);
+    last2 = _in + (strm.avail_in - 5);
     _out = strm.next_out;
     output = strm.output;
     beg = _out - (start - strm.avail_out);
@@ -4804,14 +4804,14 @@
             }
             break;
           }
-      } while (_in < last && _out < end);
+      } while (_in < last2 && _out < end);
     len = bits >> 3;
     _in -= len;
     bits -= len << 3;
     hold &= (1 << bits) - 1;
     strm.next_in = _in;
     strm.next_out = _out;
-    strm.avail_in = _in < last ? 5 + (last - _in) : 5 - (_in - last);
+    strm.avail_in = _in < last2 ? 5 + (last2 - _in) : 5 - (_in - last2);
     strm.avail_out = _out < end ? 257 + (end - _out) : 257 - (_out - end);
     state.hold = hold;
     state.bits = bits;
@@ -10453,6 +10453,7 @@ any other hardware connected to IOs.`);
   };
   var el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
   var drawn = "";
+  var last = null;
   var boards = [];
   function showBoards(list) {
     if (!list || JSON.stringify(list) === JSON.stringify(boards)) return;
@@ -10483,12 +10484,14 @@ any other hardware connected to IOs.`);
     showBoards(s.boards);
     $("unit").value = s.unit;
     $("startup").checked = s.startup;
+    $("accept").checked = s.acceptScreens;
+    last = s;
     showAlert(s);
     $("ver").textContent = s.version;
-    $("status").textContent = s.serverError ? "Screens can't connect right now." : `Running at ${s.addresses[0] || "no network"}:${s.port}. Keep this app open so your screens stay up to date.`;
+    $("status").textContent = !s.acceptScreens ? "No port is open for screens: this computer connects to them. Keep this app open so your screens stay up to date." : s.serverError ? "Screens can't connect right now." : `Running at ${s.addresses[0] || "no network"}:${s.port}. Keep this app open so your screens stay up to date.`;
     const rows = s.printers.map((p) => {
       const l = p.live || {}, on = s.now - p.screenSeen < 15e3;
-      return { id: p.id, name: p.name, host: p.host, port: p.port, line: `${l.state_text}${l.state === "printing" ? ` ${l.pct}%` : ""} \xB7 ${p.host}${p.error ? " \xB7 " + p.error : ""}`, screen: on ? p.screenVersion ? `Screen connected (version ${p.screenVersion})` : 'Screen connected, but it only has the home page. Plug it in, click "Set up a screen" and choose Install to get the rest.' : p.screenSeen ? "Screen not answering" : "No screen set up yet", cls: on ? "good" : p.screenSeen ? "warn" : "", old: on && p.screenVersion && p.screenVersion !== s.fwVersion, updating: p.updating };
+      return { id: p.id, name: p.name, host: p.host, port: p.port, line: `${l.state_text}${l.state === "printing" ? ` ${l.pct}%` : ""} \xB7 ${p.host}${p.error ? " \xB7 " + p.error : ""}`, screen: on ? p.screenVersion ? `Screen connected (version ${p.screenVersion})` : 'Screen connected, but it only has the home page. Plug it in, click "Set up a screen" and choose Install to get the rest.' : p.screenLink && !p.screenHost ? 'Enter the address the screen shows: click "Set up a screen"' : p.linkError ? `Connecting to the screen at ${p.screenHost}: ${p.linkError}` : p.screenSeen ? "Screen not answering" : "No screen set up yet", cls: on ? "good" : p.screenSeen ? "warn" : "", old: on && p.screenVersion && p.screenVersion !== s.fwVersion, updating: p.updating };
     });
     drawPages(s.pages);
     if (JSON.stringify(rows) === drawn) return;
@@ -10602,6 +10605,33 @@ any other hardware connected to IOs.`);
     await window.app.setUnit($("unit").value);
     refresh();
   };
+  $("accept").onchange = async () => {
+    const b = $("accept"), on = b.checked;
+    b.disabled = true;
+    try {
+      if (!on && last && last.printers.some((p) => p.screenSeen && !p.screenLink) && !confirm("Screens that connect to this computer will stop working. Turn this off?")) return;
+      await ask(window.app.setAcceptScreens(on));
+    } catch (x) {
+      alert(x.message);
+    } finally {
+      b.disabled = false;
+      refresh();
+    }
+  };
+  $("linkOn").onchange = () => {
+    $("linkBox").hidden = !$("linkOn").checked;
+  };
+  var saveLink = (id) => ask(window.app.setScreenLink(id, $("linkOn").checked, $("linkHost").value));
+  $("linkSave").onclick = async () => {
+    if (busy) return;
+    try {
+      await saveLink(target);
+      say($("setupMsg"), $("linkHost").value.trim() ? "Saved. Connecting to the screen..." : "Saved.", "good");
+      refresh();
+    } catch (x) {
+      say($("setupMsg"), x.message, "err");
+    }
+  };
   $("startup").onchange = () => window.app.setStartup($("startup").checked);
   $("form").onsubmit = async (e) => {
     e.preventDefault();
@@ -10632,6 +10662,10 @@ any other hardware connected to IOs.`);
     $("setup").hidden = false;
     $("ports").hidden = $("bar").hidden = true;
     say($("setupMsg"), "");
+    const q = last && last.printers.find((x) => x.id === p.id) || {};
+    $("linkOn").checked = !!q.screenLink || !!(last && !last.acceptScreens);
+    $("linkHost").value = q.screenHost || "";
+    $("linkBox").hidden = !$("linkOn").checked;
     $("setup").scrollIntoView({ behavior: "smooth" });
     loadWifi();
   }
@@ -10706,6 +10740,8 @@ any other hardware connected to IOs.`);
     busy = true;
     for (const b of ["install", "wifiOnly", "closeSetup", "rescan"]) $(b).disabled = true;
     try {
+      if ($("linkOn").checked && flash && !/^jc1060p470/.test($("board").value)) throw new Error("Connecting to the screen from this computer only works with the Guition JC1060P470 for now.");
+      await saveLink(id);
       const setup = await ask(window.app.screenSetup(id));
       say(m, "Choose the screen's USB port.");
       let port;
@@ -10760,7 +10796,12 @@ any other hardware connected to IOs.`);
         if (s === "manual") say(m, "Almost done: press the screen's RESET (RST) button once, or unplug it and plug it back in. Setup carries on by itself.", "warn");
       } });
       say(m, "Settings saved. Waiting for the screen to connect over Wi-Fi...");
-      const since = Date.now();
+      const since = Date.now(), linked = $("linkOn").checked;
+      if (linked && !$("linkHost").value.trim()) {
+        $("pass").value = "";
+        say(m, 'Settings saved. When the screen shows its address, type it above and click "Save address".', "good");
+        return;
+      }
       while (Date.now() - since < 6e4) {
         await wait(2e3);
         const s = await ask(window.app.state());
@@ -10771,6 +10812,7 @@ any other hardware connected to IOs.`);
           return;
         }
       }
+      if (linked) throw new Error("The screen is set up, but this computer can't reach it yet. Check that the screen shows the address above, and that your router lets this computer connect to it on TCP port 47866.");
       throw new Error(`The screen is set up but hasn't connected yet. Read what it says: if it says "Connecting to Wi-Fi", check the name and password. If it says "Waiting for computer", allow Printer Screens through your firewall on private networks.`);
     } catch (x) {
       say(m, x.message, "err");

@@ -9,7 +9,7 @@ let target = null, busy = false;
 const trace = (t, level = 'debug') => { try { if (window.app.logClient) window.app.logClient(level, 'screen setup: ' + t); } catch { /* an older app */ } };
 
 const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
-let drawn = '';
+let drawn = '', last = null;
 let boards = [];
 function showBoards(list) {
   if (!list || JSON.stringify(list) === JSON.stringify(boards)) return; boards = list; const sel = $('board'), was = sel.value || localStorage.getItem('board') || '';
@@ -23,13 +23,13 @@ function boardNote() {
 async function refresh() {
   let s; try { s = await ask(window.app.state()); } catch { return; }
   showBoards(s.boards);
-  $('unit').value = s.unit; $('startup').checked = s.startup;
+  $('unit').value = s.unit; $('startup').checked = s.startup; $('accept').checked = s.acceptScreens; last = s;
   showAlert(s);
   $('ver').textContent = s.version;
-  $('status').textContent = s.serverError ? 'Screens can\'t connect right now.' : `Running at ${s.addresses[0] || 'no network'}:${s.port}. Keep this app open so your screens stay up to date.`;
+  $('status').textContent = !s.acceptScreens ? 'No port is open for screens: this computer connects to them. Keep this app open so your screens stay up to date.' : s.serverError ? 'Screens can\'t connect right now.' : `Running at ${s.addresses[0] || 'no network'}:${s.port}. Keep this app open so your screens stay up to date.`;
   const rows = s.printers.map((p) => {
     const l = p.live || {}, on = s.now - p.screenSeen < 15000;
-    return { id: p.id, name: p.name, host: p.host, port: p.port, line: `${l.state_text}${l.state === 'printing' ? ` ${l.pct}%` : ''} · ${p.host}${p.error ? ' · ' + p.error : ''}`, screen: on ? (p.screenVersion ? `Screen connected (version ${p.screenVersion})` : 'Screen connected, but it only has the home page. Plug it in, click "Set up a screen" and choose Install to get the rest.') : p.screenSeen ? 'Screen not answering' : 'No screen set up yet', cls: on ? 'good' : p.screenSeen ? 'warn' : '', old: on && p.screenVersion && p.screenVersion !== s.fwVersion, updating: p.updating };
+    return { id: p.id, name: p.name, host: p.host, port: p.port, line: `${l.state_text}${l.state === 'printing' ? ` ${l.pct}%` : ''} · ${p.host}${p.error ? ' · ' + p.error : ''}`, screen: on ? (p.screenVersion ? `Screen connected (version ${p.screenVersion})` : 'Screen connected, but it only has the home page. Plug it in, click "Set up a screen" and choose Install to get the rest.') : p.screenLink && !p.screenHost ? 'Enter the address the screen shows: click "Set up a screen"' : p.linkError ? `Connecting to the screen at ${p.screenHost}: ${p.linkError}` : p.screenSeen ? 'Screen not answering' : 'No screen set up yet', cls: on ? 'good' : p.screenSeen ? 'warn' : '', old: on && p.screenVersion && p.screenVersion !== s.fwVersion, updating: p.updating };
   });
   drawPages(s.pages);
   if (JSON.stringify(rows) === drawn) return;
@@ -74,6 +74,10 @@ async function savePages() {
 }
 
 $('unit').onchange = async () => { await window.app.setUnit($('unit').value); refresh(); };
+$('accept').onchange = async () => { const b = $('accept'), on = b.checked; b.disabled = true; try { if (!on && last && last.printers.some((p) => p.screenSeen && !p.screenLink) && !confirm('Screens that connect to this computer will stop working. Turn this off?')) return; await ask(window.app.setAcceptScreens(on)); } catch (x) { alert(x.message); } finally { b.disabled = false; refresh(); } };
+$('linkOn').onchange = () => { $('linkBox').hidden = !$('linkOn').checked; };
+const saveLink = (id) => ask(window.app.setScreenLink(id, $('linkOn').checked, $('linkHost').value));
+$('linkSave').onclick = async () => { if (busy) return; try { await saveLink(target); say($('setupMsg'), $('linkHost').value.trim() ? 'Saved. Connecting to the screen...' : 'Saved.', 'good'); refresh(); } catch (x) { say($('setupMsg'), x.message, 'err'); } };
 $('startup').onchange = () => window.app.setStartup($('startup').checked);
 $('form').onsubmit = async (e) => {
   e.preventDefault(); const m = $('formMsg'), b = e.submitter; b.disabled = true; say(m, 'Contacting the printer...');
@@ -84,7 +88,7 @@ $('form').onsubmit = async (e) => {
   } catch (x) { say(m, x.message, 'err'); } finally { b.disabled = false; }
 };
 
-function openSetup(p) { if (busy) return; showPass(false); target = p.id; $('setupTitle').textContent = `Set up the screen for ${p.name}`; $('setup').hidden = false; $('ports').hidden = $('bar').hidden = true; say($('setupMsg'), ''); $('setup').scrollIntoView({ behavior: 'smooth' }); loadWifi(); }
+function openSetup(p) { if (busy) return; showPass(false); target = p.id; $('setupTitle').textContent = `Set up the screen for ${p.name}`; $('setup').hidden = false; $('ports').hidden = $('bar').hidden = true; say($('setupMsg'), ''); const q = (last && last.printers.find((x) => x.id === p.id)) || {}; $('linkOn').checked = !!q.screenLink || !!(last && !last.acceptScreens); $('linkHost').value = q.screenHost || ''; $('linkBox').hidden = !$('linkOn').checked; $('setup').scrollIntoView({ behavior: 'smooth' }); loadWifi(); }
 window.addEventListener('ps-open-setup', (e) => { const d = e.detail || {}; if (d.id) openSetup({ id: d.id, name: d.name || 'this printer' }); });
 $('closeSetup').onclick = () => { if (!busy) { $('pass').value = ''; $('setup').hidden = true; } };
 
@@ -122,6 +126,8 @@ async function run(flash) {
   if (pass && pass.length < 8) return say(m, 'Wi-Fi passwords have at least 8 characters.', 'err');
   busy = true; for (const b of ['install', 'wifiOnly', 'closeSetup', 'rescan']) $(b).disabled = true;
   try {
+    if ($('linkOn').checked && flash && !/^jc1060p470/.test($('board').value)) throw new Error('Connecting to the screen from this computer only works with the Guition JC1060P470 for now.');
+    await saveLink(id);
     const setup = await ask(window.app.screenSetup(id));
     say(m, "Choose the screen's USB port.");
     let port; try { port = await navigator.serial.requestPort(); } catch { throw new Error('No port chosen. Nothing was changed.'); }
@@ -148,11 +154,13 @@ async function run(flash) {
     say(m, 'Sending the settings...');
     await sendSettings(port, { ssid, pass, ...setup }, { log: trace, onStep: (s) => { if (s === 'manual') say(m, "Almost done: press the screen's RESET (RST) button once, or unplug it and plug it back in. Setup carries on by itself.", 'warn'); } });
     say(m, 'Settings saved. Waiting for the screen to connect over Wi-Fi...');
-    const since = Date.now();
+    const since = Date.now(), linked = $('linkOn').checked;
+    if (linked && !$('linkHost').value.trim()) { $('pass').value = ''; say(m, 'Settings saved. When the screen shows its address, type it above and click "Save address".', 'good'); return; }
     while (Date.now() - since < 60000) {
       await wait(2000); const s = await ask(window.app.state()); const p = s.printers.find((x) => x.id === id);
       if (p && p.screenSeen > since) { $('pass').value = ''; say(m, 'Done. The screen is connected. You can unplug it and power it from any USB charger.', 'good'); return; }
     }
+    if (linked) throw new Error("The screen is set up, but this computer can't reach it yet. Check that the screen shows the address above, and that your router lets this computer connect to it on TCP port 47866.");
     throw new Error("The screen is set up but hasn't connected yet. Read what it says: if it says \"Connecting to Wi-Fi\", check the name and password. If it says \"Waiting for computer\", allow Printer Screens through your firewall on private networks.");
   } catch (x) { say(m, x.message, 'err'); trace(x.message, 'error'); } finally { bar.hidden = true; $('ports').hidden = true; busy = false; for (const b of ['install', 'wifiOnly', 'closeSetup', 'rescan']) $(b).disabled = false; refresh(); }
 }
