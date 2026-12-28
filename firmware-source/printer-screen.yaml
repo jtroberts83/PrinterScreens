@@ -167,6 +167,9 @@ globals:
     max_restore_data_length: 65
   - id: usb_line
     type: std::string
+  - id: cfg_native           # the settings came in on the chip's built-in USB port (native_usb.h), so PSOK goes there
+    type: bool
+    initial_value: "false"
   - id: left_base            # seconds remaining at the last update (-1 = unknown)
     type: int
     initial_value: "-1"
@@ -347,7 +350,11 @@ script:
     then:
       - delay: 1500ms
       - lambda: 'global_preferences->sync();'
-      - lambda: 'id(usb).write_str("PSOK\n");'
+      - lambda: |-
+          #ifdef PS_NATIVE_USB
+          if (id(cfg_native)) { native_usb::write("PSOK\n"); return; }
+          #endif
+          id(usb).write_str("PSOK\n");
       - delay: 500ms
       - lambda: 'App.safe_reboot();'
   # One question box for all three buttons
@@ -399,29 +406,37 @@ interval:
   - interval: 20ms
     then:
       - lambda: |-
-          uint8_t c;
-          while (id(usb).available() > 0 && id(usb).read_byte(&c)) {
-            if (c == '\r') continue;
+          // Takes one byte; answers on the port it came from
+          auto feed = [](std::string &buf, char c, bool native, void (*say)(const char *)) {
+            if (c == '\r') return;
             if (c != '\n') {
-              if (id(usb_line).size() < 600) id(usb_line) += (char) c;
-              continue;
+              if (buf.size() < 600) buf += c;
+              return;
             }
-            std::string line = id(usb_line);
-            id(usb_line).clear();
-            if (line == "PSHELLO") { id(usb).write_str("PSREADY\n"); continue; }
-            if (line.rfind("PSCFG ", 0) != 0) continue;
+            std::string line = buf;
+            buf.clear();
+            if (line == "PSHELLO") { say("PSREADY\n"); return; }
+            if (line.rfind("PSCFG ", 0) != 0) return;
             std::string ssid, pass, url, sid, key;
             bool ok = json::parse_json(line.substr(6), [&](JsonObject r) -> bool {
               ssid = r["ssid"] | ""; pass = r["pass"] | ""; url = r["url"] | ""; sid = r["id"] | ""; key = r["key"] | "";
               return true;
             });
-            if (!ok) { id(usb).write_str("PSERR bad settings line\n"); continue; }
-            if (ssid.empty() || ssid.size() > 32 || pass.size() > 64) { id(usb).write_str("PSERR wifi name or password\n"); continue; }
-            if (url.rfind("http://", 0) != 0 || url.size() > 90 || sid.empty() || sid.size() > 15 || key.size() > 60) { id(usb).write_str("PSERR server settings\n"); continue; }
+            if (!ok) { say("PSERR bad settings line\n"); return; }
+            if (ssid.empty() || ssid.size() > 32 || pass.size() > 64) { say("PSERR wifi name or password\n"); return; }
+            if (url.rfind("http://", 0) != 0 || url.size() > 90 || sid.empty() || sid.size() > 15 || key.size() > 60) { say("PSERR server settings\n"); return; }
             id(cfg_url) = url; id(cfg_id) = sid; id(cfg_key) = key;
             id(cfg_ssid) = ssid; id(cfg_pass) = pass;
+            id(cfg_native) = native;
             id(cfg_save).execute();
-          }
+          };
+          uint8_t c;
+          while (id(usb).available() > 0 && id(usb).read_byte(&c))
+            feed(id(usb_line), (char) c, false, [](const char *s) { id(usb).write_str(s); });
+          #ifdef PS_NATIVE_USB
+          static std::string native_line;
+          while (native_usb::read(&c)) feed(native_line, (char) c, true, native_usb::write);
+          #endif
   - interval: 2s
     then:
       - if:

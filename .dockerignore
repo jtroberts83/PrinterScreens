@@ -1,0 +1,19 @@
+# Only lib/, monitor/, ui/, firmware/, server/, the package files and LICENSE go into the image (see Dockerfile)
+.git
+.github
+.claude
+node_modules
+firmware-source
+tools
+test
+docs
+docker
+*.md
+!LICENSE
+main.js
+preload.js
+screen-preload.js
+ui/ui.src.js
+npm-debug.log*
+.env
+.env.*

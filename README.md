@@ -24,6 +24,8 @@ That link always gets the newest version: the file is **`PrinterScreens-win-x64.
 
 - Windows 10 or 11 (64-bit).
 - Free. Nothing else to install: no Python, no Home Assistant, no ESPHome, no drivers for most screens.
+- **Prefer a server?** There's a **Docker** version with the same web page, for Unraid, Proxmox or any Linux box:
+  see **[docs/docker.md](docs/docker.md)**.
 
 ---
 
@@ -57,7 +59,9 @@ Choose your screen in the app when you set it up. Each screen gets firmware made
   They should work, but nobody has confirmed it yet. If yours works (or doesn't), please
   [report it](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml) and say which screen you have.
 - **Waveshare boards with two USB ports:** plug into the port labelled **UART** or **USB TO UART**.
-- **Guition JC1060P470:** look at the label on the back. If it says **V2**, choose the V2 entry.
+- **Guition JC1060P470:** look at the label on the back. If it says **V2** or **V3**, choose the V2 entry. Use the USB-C port that
+  Windows shows as a USB serial device. The first time it is set up, the screen updates its Wi-Fi chip: leave it plugged in while it
+  says "Updating...".
 - **Not supported:** tiny ESP32-C3 / C6 screens (about 1.5"-2"). They don't have the memory (PSRAM) for the pages and camera pictures.
 
 Have a different ESP32 touchscreen? **[Request it here](https://github.com/jtroberts83/PrinterScreens/issues/new?template=screen_request.yml)**: the form asks for everything needed to add it.
@@ -82,13 +86,15 @@ Have a different ESP32 touchscreen? **[Request it here](https://github.com/jtrob
 
 ### Step 2: Add your printer
 
-1. Click the **Screens** tab at the top.
-2. Under **Add a printer**, fill in:
+1. Click **+ Add printer** in the tab bar.
+2. The app lists the printers it finds on your network: click **Add this one**. Or type it in:
    - **Name shown on the screen**, for example `Snapmaker U1`.
-   - **Printer IP address**: the same address you type in your browser for Mainsail / Fluidd / the printer's web page.
+   - **IP address or name**: the address you type in your browser for Mainsail / Fluidd / the printer's web page, or its
+     name if it has its own (for example `voron.local`). Every Snapmaker U1 is called `lava` unless renamed, so use the IP
+     address for those.
    - **Port**: leave it at `7125` unless you changed it.
    - **API key**: leave it empty unless your printer asks for one.
-3. Click **Test and add**.
+3. Click **Test and add**. Then **Set up a screen for it** takes you to step 3.
 
 ### Step 3: Put Printer Screens on the touchscreen
 
@@ -133,12 +139,14 @@ Click **View screen** next to a printer to see exactly what its screen shows, ri
 
 The app window is a full dashboard for every printer you add.
 
-**All printers**: every printer side by side, with live camera, progress, time left, finish time and toolheads.
+**All printers**: every printer side by side, with live camera, progress, time left, finish time and toolheads. Switch to
+**Compact** for a small camera tile per printer.
 
 ![All printers](docs/images/app-all-printers.png)
 
-**One tab per printer**: big camera view, slicer picture, countdown, start / end times, every toolhead's temperature and
-filament, fans, speed, and pause / resume / cancel.
+**One tab per printer**: big camera view (every camera the printer has, side by side if you like), slicer picture,
+countdown, start / end times, every toolhead's temperature and filament, and pause / resume / cancel. The **Adjust** card
+changes the print while it runs: speed, flow, each fan, each toolhead's and the bed's temperature, and **pause at a layer**.
 
 ![One printer](docs/images/app-printer-tab.png)
 
@@ -157,7 +165,9 @@ filament, fans, speed, and pause / resume / cancel.
 Also:
 - **Final photos**: a photo of every print at 99 %, while the part is still on the bed, kept on your PC.
 - **Windows notifications** when a print starts, finishes, pauses, fails or is cancelled (turn them on in **Settings**, pick which ones).
-- **Settings**: cameras, final photo, temperature units (°F / °C), safe bed temperature, notifications.
+- **Settings**: cameras (default camera, an extra camera address; a USB camera on paxx12's U1 firmware is found by itself),
+  final photo, temperature units (°F / °C), safe bed temperature, notifications, and **Diagnostics** (verbose logging, and a
+  cleaned-up copy of the log for bug reports).
 - **Zoom** any tab with **Ctrl +** / **Ctrl -** (or Ctrl + mouse wheel, **Ctrl 0** to reset); each tab remembers its own zoom (only the content zooms; the tab bar stays put).
 - The window reopens on the same monitor, in the same place and size, as when you last closed it.
 
@@ -186,10 +196,13 @@ on the Screens tab. Click it; the screen updates itself over Wi-Fi in a minute o
 | The port is listed but won't open | Close other programs that use it (Arduino IDE, Cura, slicers with USB printing), then try again. |
 | "Could not start the installer on that port" | Hold the **BOOT** button on the screen, click **Install** again, and let go once installing starts. |
 | The screen says **Connecting to Wi-Fi** | The Wi-Fi name or password is wrong, or the network is 5 GHz only. Click **Set up a screen** and use **Only change Wi-Fi settings**. |
-| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. |
+| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. If the screen is on a separate network (guest or IoT Wi-Fi), the router must let it reach the PC on port 47865. |
 | "That device is a ..., but the ... has an ..." | The wrong **Screen type** is chosen. Pick the one that matches your screen. Nothing was changed. |
 | The picture or touch is wrong on an untested screen | Please [report a problem](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml) with your exact screen model and a photo. |
-| Test and add fails | Check the IP address in your browser first (`http://<ip>`), and that the port is 7125. |
+| Test and add fails | Check the IP address in your browser first (`http://<ip>`), and that the port is 7125. Use **Find printers on my network** on the Add printer page. |
+| A name doesn't work, the IP address does | The printer doesn't announce its name on your network (every Snapmaker U1 is called `lava`). Use the IP address, ideally reserved in your router so it doesn't change. |
+| The screen didn't answer after installing | Press the screen's **RESET** (RST) button, or unplug it and plug it back in: setup carries on by itself. |
+| The camera says "Reconnecting…" | The app keeps retrying and shows the last picture. If it lasts, turn on **Settings → Diagnostics → Verbose logging** and send the log with a bug report. |
 
 ---
 
@@ -219,6 +232,7 @@ See [SECURITY.md](SECURITY.md) to report a security problem.
 
 ## 👩‍💻 For developers
 
+- **Using an AI coding agent** (Claude Code, Codex, Gemini CLI…)? Point it at [AGENTS.md](AGENTS.md): it maps the code, the screen setup handshake, the firmware build and a troubleshooting table.
 - `lib/moonraker.js` reads the printer for the screens. `lib/server.js` answers the screens. `ui/ui.src.js` is the Screens tab and the USB installer (`ui/ui.js` is its bundle).
 - `monitor/` and `ui/monitor/` are the Print Monitor (from AI 3D Print Advisor Studio, same author); `lib/monitor-host.js` feeds it the printer list.
   `ui/monitor/ps-settings.js` and `ui/monitor/stats.js` are this app's Settings and Stats tabs.

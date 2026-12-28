@@ -1,0 +1,35 @@
+# Printer Screens (headless) with Docker Compose. See docs/docker.md.
+#   docker compose up -d        then open http://<this machine>:8080
+services:
+  printer-screens:
+    image: ghcr.io/jtroberts83/printerscreens:latest
+    container_name: printer-screens
+    restart: unless-stopped
+    # Recommended: host networking. The screens must reach this server on your home network, and "Find printers"
+    # scans that network. With host networking both just work (Linux hosts only).
+    network_mode: host
+    volumes:
+      - ./data:/data          # settings, the log, final photos; keep this folder. Create it first:
+                              #   mkdir -p data && sudo chown 1000:1000 data
+    environment:
+      TZ: America/Chicago     # your time zone, for times shown on the screens and in alerts
+      # PS_WEB_PORT: "8080"         # the web page's port
+      # PS_WEB_PASSWORD: "change-me" # ask for a password on the web page (never asked on the screens' port)
+      # PS_SCREEN_PORT: "47865"      # the screens' port
+
+  # Bridge networking instead (if host networking isn't possible): remove "network_mode: host" above and use this.
+  # PS_ADVERTISE_HOST must be the LAN address of the machine running Docker, or screens can't find the server.
+  # "Find printers" then scans the network PS_ADVERTISE_HOST is on (a /24), through Docker's NAT.
+  #
+  # printer-screens:
+  #   image: ghcr.io/jtroberts83/printerscreens:latest
+  #   container_name: printer-screens
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8080:8080"     # web page
+  #     - "47865:47865"   # screens
+  #   volumes:
+  #     - ./data:/data
+  #   environment:
+  #     TZ: America/Chicago
+  #     PS_ADVERTISE_HOST: "192.168.1.50"   # this machine's LAN address

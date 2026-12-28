@@ -20,6 +20,8 @@ esphome:
   name: printer-screen
   name_add_mac_suffix: true
   build_path: build/jc1060p470-v2
+  includes:
+    - native_usb.h
   project:
     name: jtroberts83.printer-screens
     version: ${fw_version}
@@ -42,6 +44,8 @@ esp32:
     type: esp-idf
     advanced:
       enable_idf_experimental_features: true
+      include_builtin_idf_components:
+        - esp_driver_usb_serial_jtag
 
 psram:
   speed: 200MHz
@@ -66,6 +70,29 @@ esp32_hosted:
 esp_ldo:
   - channel: 3
     voltage: 2.5V
+
+# Wi-Fi chip (ESP32-C6) firmware, installed when the chip's own is a major version behind. Only after the screen is set
+# up: until then the app may restart the screen at any moment. At most 3 tries, so a failure can't become a restart loop.
+update:
+  - platform: esp32_hosted
+    id: radio_fw
+    name: Wi-Fi chip firmware
+    type: embedded
+    url: https://esphome.github.io/esp-hosted-firmware/v3.1.0/network_adapter_esp32c6.bin
+    sha256: 4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614
+    on_update_available:
+      - if:
+          condition:
+            lambda: |-
+              int have = atoi(x.current_version.c_str());      // 0 = the chip didn't say
+              ESP_LOGI("radio", "Wi-Fi chip firmware %s, ours %s, tries %d", x.current_version.c_str(), x.latest_version.c_str(), id(radio_tries));
+              return have > 0 && have < atoi(x.latest_version.c_str()) && !id(cfg_ssid).empty() && id(radio_tries) < 3;
+          then:
+            - lambda: 'id(radio_tries)++; id(updating) = true;'      # shows "Updating... Don't unplug the screen"
+            - delay: 2500ms
+            - lambda: 'global_preferences->sync();'
+            - update.perform: radio_fw
+            - lambda: 'if (id(radio_fw).state == update::UPDATE_STATE_AVAILABLE) id(updating) = false;'   # failed; success restarts
 
 uart:
   id: usb
@@ -109,10 +136,7 @@ touchscreen:
     id: touch
     update_interval: 16ms
     reset_pin: GPIO22
-    interrupt_pin: GPIO21
-    transform:
-      swap_xy: true
-      mirror_y: true
+    interrupt_pin: GPIO21       # reports 1024 x 600 the same way round as the picture: no transform
 
 
 wifi:
@@ -155,6 +179,9 @@ globals:
     max_restore_data_length: 65
   - id: usb_line
     type: std::string
+  - id: cfg_native           # the settings came in on the chip's built-in USB port (native_usb.h), so PSOK goes there
+    type: bool
+    initial_value: "false"
   - id: left_base            # seconds remaining at the last update (-1 = unknown)
     type: int
     initial_value: "-1"
@@ -210,6 +237,11 @@ globals:
   - id: pending              # action waiting for "Yes": 1 pause, 2 resume, 3 cancel
     type: int
     initial_value: "0"
+  - id: radio_tries          # times the Wi-Fi chip's update was started
+    type: int
+    restore_value: true
+    initial_value: "0"
+
 
 online_image:
   - id: thumb
@@ -335,7 +367,11 @@ script:
     then:
       - delay: 1500ms
       - lambda: 'global_preferences->sync();'
-      - lambda: 'id(usb).write_str("PSOK\n");'
+      - lambda: |-
+          #ifdef PS_NATIVE_USB
+          if (id(cfg_native)) { native_usb::write("PSOK\n"); return; }
+          #endif
+          id(usb).write_str("PSOK\n");
       - delay: 500ms
       - lambda: 'App.safe_reboot();'
   # One question box for all three buttons
@@ -387,29 +423,37 @@ interval:
   - interval: 20ms
     then:
       - lambda: |-
-          uint8_t c;
-          while (id(usb).available() > 0 && id(usb).read_byte(&c)) {
-            if (c == '\r') continue;
+          // Takes one byte; answers on the port it came from
+          auto feed = [](std::string &buf, char c, bool native, void (*say)(const char *)) {
+            if (c == '\r') return;
             if (c != '\n') {
-              if (id(usb_line).size() < 600) id(usb_line) += (char) c;
-              continue;
+              if (buf.size() < 600) buf += c;
+              return;
             }
-            std::string line = id(usb_line);
-            id(usb_line).clear();
-            if (line == "PSHELLO") { id(usb).write_str("PSREADY\n"); continue; }
-            if (line.rfind("PSCFG ", 0) != 0) continue;
+            std::string line = buf;
+            buf.clear();
+            if (line == "PSHELLO") { say("PSREADY\n"); return; }
+            if (line.rfind("PSCFG ", 0) != 0) return;
             std::string ssid, pass, url, sid, key;
             bool ok = json::parse_json(line.substr(6), [&](JsonObject r) -> bool {
               ssid = r["ssid"] | ""; pass = r["pass"] | ""; url = r["url"] | ""; sid = r["id"] | ""; key = r["key"] | "";
               return true;
             });
-            if (!ok) { id(usb).write_str("PSERR bad settings line\n"); continue; }
-            if (ssid.empty() || ssid.size() > 32 || pass.size() > 64) { id(usb).write_str("PSERR wifi name or password\n"); continue; }
-            if (url.rfind("http://", 0) != 0 || url.size() > 90 || sid.empty() || sid.size() > 15 || key.size() > 60) { id(usb).write_str("PSERR server settings\n"); continue; }
+            if (!ok) { say("PSERR bad settings line\n"); return; }
+            if (ssid.empty() || ssid.size() > 32 || pass.size() > 64) { say("PSERR wifi name or password\n"); return; }
+            if (url.rfind("http://", 0) != 0 || url.size() > 90 || sid.empty() || sid.size() > 15 || key.size() > 60) { say("PSERR server settings\n"); return; }
             id(cfg_url) = url; id(cfg_id) = sid; id(cfg_key) = key;
             id(cfg_ssid) = ssid; id(cfg_pass) = pass;
+            id(cfg_native) = native;
             id(cfg_save).execute();
-          }
+          };
+          uint8_t c;
+          while (id(usb).available() > 0 && id(usb).read_byte(&c))
+            feed(id(usb_line), (char) c, false, [](const char *s) { id(usb).write_str(s); });
+          #ifdef PS_NATIVE_USB
+          static std::string native_line;
+          while (native_usb::read(&c)) feed(native_line, (char) c, true, native_usb::write);
+          #endif
   - interval: 2s
     then:
       - if:

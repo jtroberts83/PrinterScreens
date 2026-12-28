@@ -1,0 +1,66 @@
+# The Docker image (Dockerfile): built on every pull request to check it still builds (not pushed). On a version tag
+# (v*, which publishing a release with a new tag also pushes): built for amd64 and arm64 and pushed to ghcr.io/jtroberts83/printerscreens, tagged
+# with the version and "latest".
+name: Docker image
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ['v*']
+  workflow_dispatch:   # from a v* tag: pushes; from a branch: only builds
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/jtroberts83/printerscreens
+
+jobs:
+  image:
+    name: Build${{ startsWith(github.ref, 'refs/tags/v') && ' and push' || '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+            type=ref,event=pr
+      - name: Log in to GitHub Container Registry
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build${{ startsWith(github.ref, 'refs/tags/v') && ' and push' || '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ startsWith(github.ref, 'refs/tags/v') && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          docker buildx build --load -t ps-test .
+          docker run -d --name ps -p 8080:8080 ps-test
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          curl -fsS -X POST -H 'content-type: application/json' -d '[]' http://127.0.0.1:8080/api/ipc/state | grep -q '"platform":"docker"'
+          curl -fsS http://127.0.0.1:8080/ui/index.html | grep -q web-bridge.js
+          docker logs ps
+          docker rm -f ps

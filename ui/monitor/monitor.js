@@ -5,7 +5,7 @@
 // icons.js (icon), derive.js (banner, countdown, toolhead, ...) and settings.js are loaded before this file.
 (function () {
   'use strict';
-  const PHONE = /^https?:$/.test(location.protocol);
+  const PHONE = /^https?:$/.test(location.protocol) && !window.advisor;
   let KEY = null;
   if (PHONE) { try { KEY = localStorage.getItem('aipaKey'); } catch {} }
   const advisor = PHONE ? null : window.advisor;
@@ -103,6 +103,7 @@
     const link = (href, ic, label) => `<a href="${href}" class="${r === href || (href !== '#/' && r.startsWith(href)) ? 'on' : ''}">${icon(ic, 18)}<span>${esc(label)}</span></a>`;
     let html = link('#/', 'grid', 'All printers');
     for (const id of store.order) html += link(`#/p/${id}`, 'printer', store.printers[id].name);
+    html += `<a href="#/add" class="addp ${r === '#/add' ? 'on' : ''}" title="Add a printer">${icon('plus', 18)}<span>Add printer</span></a>`;
     html += link('#/timelapse', 'film', 'Timelapses') + link('#/gallery', 'image', 'Final photos');
     html += link('#/health', 'wrench', 'Toolhead health').replace('</span></a>', `</span>${store.healthBadge ? `<i class="hl-dot ${store.healthBadge}" title="A toolhead needs attention"></i>` : ''}</a>`);
     html += link('#/stats', 'chart', 'Stats') + link('#/screens', 'monitor', 'Screens') + link('#/settings', 'cog', 'Settings');
@@ -138,9 +139,10 @@
     $('#screens').hidden = !scr; el.hidden = scr;
     if (scr) { current = null; document.title = 'Printer Screens'; renderNav(); return; }
     if (parts[0] === 'settings') { current = window.PMSettings(el, { toast, refresh: refreshState }); renderNav(); return; }
+    if (parts[0] === 'add' && window.PSAdd) { current = window.PSAdd(el, { toast, esc, icon, refresh: refreshState }); document.title = 'Add a printer · Printer Screens'; renderNav(); return; }
     if (!store.settings) { el.innerHTML = `<div class="empty">${store.error ? '' : 'Connecting…'}</div>`; current = null; return; }
     if (!store.order.length) {
-      el.innerHTML = `<div class="empty">No printers yet. <a href="#/screens">Add your printers on the Screens tab</a> (their address, and an API key if they need one), and they show up here.</div>`;
+      el.innerHTML = `<div class="empty"><p style="font-size:18px;margin:0 0 12px">No printers yet.</p><a class="btn primary" href="#/add">${icon('plus', 16)} Add your first printer</a><p class="muted small" style="margin-top:12px">The app can find printers on your network for you, or you type the address.</p></div>`;
       current = null; renderNav(); return;
     }
     if (parts[0] === 'p' && store.printers[parts[1]]) current = printerView(el, parts[1]);
@@ -163,20 +165,48 @@
   const ROT_KEY = 'aipa.monitor.camRotate';
   const clampSecs = (v) => Math.min(300, Math.max(10, Math.round(Number(v) || 30)));
   const camRot = () => { const r = LS.get(ROT_KEY, {}) || {}; return { on: !!r.on, secs: clampSecs(r.secs) }; };
+  const ALL_KEY = 'ps.monitor.camAll';
+  const camAreas = new Set();
   function camRotHTML(bar = false) {
     const r = camRot();
-    return `<div class="camrot${bar ? ' card bar' : ''}" hidden>${bar ? `<span class="camrot-t">${icon('camera', 18)} Cameras</span>` : ''}<label class="check small"><input type="checkbox" data-camrot ${r.on ? 'checked' : ''}> Rotate between cameras</label>
+    return `<div class="camrot${bar ? ' card bar' : ''}" hidden>${bar ? `<span class="camrot-t">${icon('camera', 18)} Cameras</span>` : ''}<label class="check small"><input type="checkbox" data-camall ${LS.get(ALL_KEY, false) ? 'checked' : ''}> Show all cameras side by side</label><label class="check small" data-rotwrap ${LS.get(ALL_KEY, false) ? 'hidden' : ''}><input type="checkbox" data-camrot ${r.on ? 'checked' : ''}> Rotate between cameras</label>
       <label class="small camrot-secs" ${r.on ? '' : 'hidden'}>every <input type="number" min="10" max="300" step="1" value="${r.secs}" data-camrot-secs> seconds per camera</label>
       <span class="small muted">${bar ? 'Applies to every printer with a second camera. Click a video to switch it by hand.' : 'Click the video to switch cameras.'}</span></div>`;
   }
-  function bindCamRot(el) {
-    const box = el.querySelector('.camrot'), cb = box.querySelector('[data-camrot]'), secs = box.querySelector('[data-camrot-secs]');
+  function bindCamRot(el, { noAll = false } = {}) {
+    const box = el.querySelector('.camrot'), cb = box.querySelector('[data-camrot]'), secs = box.querySelector('[data-camrot-secs]'), all = box.querySelector('[data-camall]');
+    if (noAll) { all.checked = false; all.parentElement.hidden = true; box.querySelector('[data-rotwrap]').hidden = false; const h = box.querySelector('.small.muted:last-child'); if (h) h.textContent = 'Applies to every printer with a second camera.'; }
+    const hint = box.querySelector('.small.muted:last-child');
+    const syncAll = () => { const on = all.checked; box.querySelector('[data-rotwrap]').hidden = on; secs.parentElement.hidden = on || !cb.checked; if (hint) hint.hidden = on; };
+    syncAll();
+    all.addEventListener('change', () => { LS.set(ALL_KEY, all.checked); syncAll(); camAreas.forEach((a) => a.refresh()); });
     cb.addEventListener('change', () => { LS.set(ROT_KEY, { ...camRot(), on: cb.checked }); secs.parentElement.hidden = !cb.checked; });
     const save = () => { const v = clampSecs(secs.value); secs.value = v; LS.set(ROT_KEY, { ...camRot(), secs: v }); };
     secs.addEventListener('change', save); secs.addEventListener('blur', save);
     secs.addEventListener('keydown', (e) => { if (e.key === 'Enter') { save(); secs.blur(); } });
     // shown only when a printer on this screen has a second camera
     return { update(any) { box.hidden = !any; } };
+  }
+  // a printer's cameras as listed by the app: the default one first (Settings → Default camera)
+  const camsOf = (p) => (p.cameras && p.cameras.length ? p.cameras : [{ ...(p.camera || {}), name: 'Main camera' }, ...(p.camera2 ? [p.camera2] : [])]);
+  // the camera area of a printer: one camera (click to switch) or every camera side by side
+  function mountCamArea(box, pid, { single = false } = {}) {
+    let mode = '', kids = [], lastP = null;
+    function build(p) {
+      const n = camsOf(p).length, all = !single && !!LS.get(ALL_KEY, false) && n > 1 && (p.camera || {}).mode !== 'off', m = all ? `all${n}` : 'one';
+      if (m === mode) return;
+      mode = m; kids.forEach((k) => k.unmount()); box.innerHTML = '';
+      box.className = `cams${all ? ` camgrid n${n}` : ''}`;
+      const add = (opt) => { const d = document.createElement('div'); d.className = 'camera'; box.append(d); return mountCamera(d, pid, opt); };
+      kids = all ? Array.from({ length: n }, (_, i) => add({ fixed: i + 1 })) : [add({ single })];
+    }
+    const self = {
+      update(p) { lastP = p; build(p); kids.forEach((k) => k.update(p)); },
+      refresh() { if (lastP) { mode = ''; self.update(lastP); } },
+      unmount() { camAreas.delete(self); kids.forEach((k) => k.unmount()); },
+    };
+    camAreas.add(self);
+    return self;
   }
 
   // Live camera: frames are fetched one after another (each request waits for the next new frame), decoded
@@ -203,20 +233,21 @@
     if (f.h || f.v) all[`${pid}:${n}`] = { h: !!f.h, v: !!f.v }; else delete all[`${pid}:${n}`];
     LS.set(FLIP_KEY, all);
   }
-  function mountCamera(box, pid) {
+  // single: a compact tile (no click to switch, rotates whatever the side-by-side setting)
+  function mountCamera(box, pid, { fixed = 0, single = false } = {}) {
     box.innerHTML = `<canvas role="img" aria-label="Live camera" hidden></canvas><div class="cam-msg" hidden></div><div class="cam-badge" hidden></div>
       <div class="cam-info" hidden></div>
       <div class="cam-flip" hidden><button type="button" data-info title="Show or hide the chamber temperature and fans on the video">ℹ</button><button type="button" data-flip="h" title="Flip this camera’s picture left to right">⇆</button><button type="button" data-flip="v" title="Flip this camera’s picture upside down">⇅</button></div>`;
     const canvas = box.querySelector('canvas'), msg = box.querySelector('.cam-msg'), badge = box.querySelector('.cam-badge'), flipBox = box.querySelector('.cam-flip'), info = box.querySelector('.cam-info');
     const ctx = canvas.getContext('2d');
-    let alive = true, after = 0, ctrl = null, src = camChoice.get(pid) || 1, shownAt = Date.now(), two = false, lastP = null;
+    let alive = true, after = 0, ctrl = null, src = fixed || camChoice.get(pid) || 1, shownAt = Date.now(), two = false, count = 1, lastP = null;
     const pull = async () => {
       while (alive) {
         if (document.hidden) { await new Promise(r => setTimeout(r, 1000)); continue; }
         const mine = src;
         try {
           ctrl = new AbortController();
-          const r = await fetch(url(`/p/${encodeURIComponent(pid)}/frame?after=${after}${mine === 2 ? '&cam=2' : ''}`), { signal: ctrl.signal, cache: 'no-store', headers: KEY ? { 'x-aipa-key': KEY } : {} });
+          const r = await fetch(url(`/p/${encodeURIComponent(pid)}/frame?after=${after}${mine > 1 ? `&cam=${mine}` : ''}`), { signal: ctrl.signal, cache: 'no-store', headers: KEY ? { 'x-aipa-key': KEY } : {} });
           if (mine !== src) continue;
           after = Number(r.headers.get('x-frame-id')) || after;
           if (r.status === 200) {
@@ -248,31 +279,35 @@
       setFlip(pid, src, f); applyFlip();
     });
     function show(n) {
-      if (n === src) return;
-      src = n; after = 0; shownAt = Date.now(); camChoice.set(pid, n);
+      if (n === src || (fixed && n !== fixed)) return;
+      src = n; after = 0; shownAt = Date.now(); if (!fixed) camChoice.set(pid, n);
       applyFlip();
       if (ctrl) ctrl.abort();
       if (lastP) self.update(lastP);
     }
-    box.addEventListener('click', () => { if (two) show(src === 1 ? 2 : 1); });
+    const nextCam = () => (src % count) + 1;
+    box.addEventListener('click', () => { if (two && !fixed && !single) show(nextCam()); });
     const timer = setInterval(() => {
+      if (fixed) return;
       if (!two) { if (src !== 1) show(1); return; }
       const r = camRot();
-      if (r.on && !document.hidden && Date.now() - shownAt >= r.secs * 1000) show(src === 1 ? 2 : 1);
+      if (r.on && (single || !LS.get(ALL_KEY, false)) && !document.hidden && Date.now() - shownAt >= r.secs * 1000) show(nextCam());
     }, 1000);
     const self = {
       update(p) {
         lastP = p;
-        two = !!(p.camera2 && p.enabled !== false && (p.camera || {}).mode !== 'off');
-        if (!two && src !== 1) { show(1); return; }
-        box.classList.toggle('two', two);
-        box.title = two ? `Click to switch to the ${src === 1 ? (p.camera2.name || 'second camera') : 'main camera'}` : '';
-        const c = (src === 2 ? p.camera2 : p.camera) || {};
-        const label = two ? ` · ${esc(src === 2 ? p.camera2.name || 'Camera 2' : 'Main camera')}` : '';
+        const cams = camsOf(p);
+        count = cams.length;
+        two = count > 1 && p.enabled !== false && (p.camera || {}).mode !== 'off';
+        if (!fixed && (!two || src > count) && src !== 1) { show(1); return; }
+        box.classList.toggle('two', two && !fixed && !single);
+        box.title = two && !fixed && !single ? `Click to switch to the ${cams[nextCam() - 1].name || 'next camera'}` : '';
+        const c = cams[src - 1] || {};
+        const label = two ? ` · ${esc(c.name || `Camera ${src}`)}` : '';
         if (c.mode === 'off') { msg.hidden = false; setHTML(msg, `${icon('camera', 34)}<div>No camera set for this printer</div><div class="small">Settings → this printer’s Camera</div>`); badge.hidden = true; flipBox.hidden = true; return; }
         const off = !p.enabled || (!c.has_frame && (c.error || !p.connected));
         msg.hidden = !off && c.has_frame;
-        if (!c.has_frame) setHTML(msg, `${icon('camera', 34)}<div>${p.enabled === false ? 'Printer turned off in Settings' : c.error ? 'Camera unavailable' : 'Waiting for the camera…'}${label}</div>` + (c.error ? `<div class="small">${esc(c.error)}</div>` : ''));
+        if (!c.has_frame) setHTML(msg, `${icon('camera', 34)}<div>${p.enabled === false ? 'Printer turned off in Settings' : c.error ? 'Camera unavailable' : c.retrying ? 'Starting the camera…' : 'Waiting for the camera…'}${label}</div>` + (c.error ? `<div class="small">${esc(c.error)} · trying again</div>` : ''));
         badge.hidden = !c.has_frame;
         flipBox.hidden = !c.has_frame;
         applyFlip();   // also picks up a flip changed on the other page
@@ -280,6 +315,7 @@
         setHTML(info, ih); info.hidden = !ih;
         flipBox.querySelector('[data-info]').classList.toggle('on', !!showInfo);
         if (c.stale) { badge.className = 'cam-badge warn'; setHTML(badge, `Camera asleep · same picture for ${Math.round(c.unchanged_for)}s${src === 1 && c.mode === 'u1' ? ` · ${esc(c.keepalive === 'ok' ? 'keep-alive sent' : c.keepalive)}` : ''}${label}`); }
+        else if (c.error || c.retrying) { badge.className = 'cam-badge warn'; setHTML(badge, `Reconnecting… · last picture ${Math.round(c.frame_age || 0)} s ago${label}`); }
         else { badge.className = 'cam-badge'; setHTML(badge, `<span class="live-dot"></span>LIVE · ${(c.interval_ms / 1000).toFixed(c.interval_ms % 1000 ? 1 : 0)} s${label}`); }
       },
       unmount() { alive = false; clearInterval(timer); if (ctrl) ctrl.abort(); },
@@ -349,12 +385,12 @@
     }
     return `<div class="tools" style="--n:${tools.length}">${tools.map((t) => {
       const f = t.filament;
-      return `<div class="tool ${t.colSt}">
-        <div class="tl ${t.active ? 'act' : ''}">TOOLHEAD ${t.i + 1}${t.active ? ' - ACTIVE' : ''}</div>
+      return `<div class="tool ${t.colSt}${t.active ? ' active' : ''}">
+        <div class="tl ${t.active ? 'act' : ''}" ${t.active ? 'title="The toolhead printing now"' : ''}>TOOLHEAD ${t.i + 1}${t.active ? '<span class="act-star" aria-label="active">*</span>' : ''}</div>
         <div class="tc"><span style="color:${t.col}">${icon(t.icon, 26)}</span>
           <div class="v">${fmtTemp(t.tempC, u)}</div>
           <div class="l">${t.label} · ${t.powerPct}%</div>
-          <div class="tg">${t.targetC ? 'target ' + fmtTemp(t.targetC, u) : 'off'}${typeof t.fan === 'number' ? ` · fan ${Math.round(t.fan * 100)}%` : ''}</div>
+          <div class="tg">${t.targetC ? 'target ' + fmtTemp(t.targetC, u) : 'off'}${typeof t.fan === 'number' ? ` · fan ${Math.round(t.fan * 100)}%` : ''}${p.connected && p.tune ? `<button type="button" class="tgset" data-settemp="${t.obj}" title="Set Toolhead ${t.i + 1}'s temperature">✎</button>` : ''}</div>
           <div class="bar4"><i style="width:${t.bar}%;background:${t.col}"></i></div></div>
         ${f.loaded ? `<div class="swatch" style="background:${f.color};color:${f.text}"><b>${esc(f.type)}</b><span>${esc(f.vendor)}</span></div>`
           : p.kind === 'u1' ? '<div class="swatch none"><b>No filament set</b></div>' : ''}
@@ -458,10 +494,11 @@
   function printerView(el, pid) {
     el.innerHTML = `<div class="pp">
       <div class="pp-left">
-        <div class="camera" data-cam></div>
+        <div class="cams" data-cam></div>
         ${camRotHTML()}
         <div data-k="progress"></div>
         <div class="controls" data-k="controls"></div>
+        <div data-tune hidden></div>
         <div data-k="chips"></div>
         <div data-k="fun"></div>
       </div>
@@ -477,17 +514,31 @@
         <label class="check small muted"><input type="checkbox" data-showempty ${LS.get('aipa.monitor.showEmpty', false) ? 'checked' : ''}> Show empty filament slots</label>
       </div></div>`;
     const k = (n) => el.querySelector(`[data-k="${n}"]`);
-    const cam = mountCamera(el.querySelector('[data-cam]'), pid);
+    const cam = mountCamArea(el.querySelector('[data-cam]'), pid);
     const rot = mountRotator(el.querySelector('[data-rot]'), pid);
     const camrot = bindCamRot(el);
     controlsBind(k('controls'), pid);
+    const tune = window.PSTune && advisor && advisor.tune ? window.PSTune.mount(el.querySelector('[data-tune]'), pid, { api: advisor, toast, confirmBox, dialog, units, store }) : null;
+    // ✎ on a toolhead card: set its temperature
+    k('tools').addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-settemp]'); if (!b || !ev.isTrusted || !tune) return;
+      const p = store.printers[pid], h = b.dataset.settemp, e = (p.status || {})[h] || {}, u = units(), name = window.PSTune.heaterName(h, p.kind === 'u1');
+      const max = ((p.tune && p.tune.heaters.find((x) => x.name === h)) || {}).max || 300, show = (c) => Math.round(u === 'F' ? c * 9 / 5 + 32 : c);
+      const v = await dialog(`<div class="db"><h3>Set ${esc(name)}’s temperature</h3><p class="muted">Now ${fmtTemp(e.temperature, u)}${e.target ? `, target ${fmtTemp(e.target, u)}` : ', heater off'}. 0 turns it off. Up to ${show(max)}°${u}.</p>
+        <label class="pmf"><span>Target (°${u})</span><input type="number" id="tt" min="0" max="${show(max)}" step="1" value="${e.target ? show(e.target) : ''}" autofocus></label></div>
+        <div class="da"><button class="btn ghost" data-close="no">Cancel</button><button class="btn primary" data-close="ok">Set temperature</button></div>`,
+        { onOpen: (d) => { const i = d.querySelector('#tt'); i.select(); i.addEventListener('keydown', (x) => { if (x.key === 'Enter') { d.dataset.v = i.value; d.close('ok'); } }); d.querySelector('[data-close="ok"]').addEventListener('click', () => { d.dataset.v = i.value; }); } });
+      const d = $('#dlg'), typed = Number(d.dataset.v); delete d.dataset.v;
+      if (v !== 'ok' || !Number.isFinite(typed) || typed < 0) return;
+      await window.PSTune.setHeater(pid, h, Math.round(u === 'F' ? (typed - 32) * 5 / 9 : typed), name);
+    });
     el.querySelector('[data-showempty]').addEventListener('change', (e) => { LS.set('aipa.monitor.showEmpty', e.target.checked); view.update(); });
     const view = {
       update() {
         const p = store.printers[pid];
         if (!p) return;
         document.title = `${p.name} · Printer Screens`;
-        cam.update(p); rot.update(p); camrot.update(!!p.camera2);
+        cam.update(p); rot.update(p); camrot.update(camsOf(p).length > 1); if (tune) tune.update(p);
         setHTML(k('banner'), bannerHTML(p));
         setHTML(k('progress'), progressHTML(p));
         setHTML(k('controls'), controlsHTML(p));
@@ -502,7 +553,7 @@
         setHTML(k('stats'), statsHTML(p));
       },
       keep: () => !!store.printers[pid],   // the 30 s refresh updates the page instead of rebuilding it
-      unmount() { cam.unmount(); rot.unmount(); document.title = 'Printer Screens'; },
+      unmount() { cam.unmount(); rot.unmount(); if (tune) tune.unmount(); document.title = 'Printer Screens'; },
     };
     return view;
   }
@@ -520,23 +571,69 @@
       ${ps.map((p) => `<a class="card life-one" href="#/p/${esc(p.id)}"><div class="lv">${hrs(t(p))}</div><div class="ll">${esc(p.name)} · ${Math.round(j(p)).toLocaleString()} prints</div></a>`).join('')}
     </div>`;
   }
+  const LAYOUT_KEY = 'ps.monitor.layout', TILE_KEY = 'ps.monitor.tile';
+  function layoutBarHTML() {
+    const l = LS.get(LAYOUT_KEY, 'cards'), t = LS.get(TILE_KEY, 'm');
+    return `<div class="ovbar"><div class="seg" role="group" aria-label="Layout"><button type="button" class="${l === 'cards' ? 'on' : ''}" data-layout="cards" title="A large card per printer">${icon('grid', 15)} Cards</button><button type="button" class="${l === 'wall' ? 'on' : ''}" data-layout="wall" title="A small tile per printer: camera, progress and time left">${icon('camera', 15)} Compact</button></div>
+      ${l === 'wall' ? `<div class="seg" role="group" aria-label="Tile size">${[['s', 'S'], ['m', 'M'], ['l', 'L']].map(([k, n]) => `<button type="button" class="${t === k ? 'on' : ''}" data-tile="${k}">${n}</button>`).join('')}</div>` : ''}
+      <span class="grow"></span><a class="btn" href="#/add">${icon('plus', 15)} Add a printer</a></div>`;
+  }
+  function bindLayoutBar(el) {
+    el.querySelector('.ovbar').addEventListener('click', (e) => {
+      const l = e.target.closest('[data-layout]'), t = e.target.closest('[data-tile]');
+      if (l) { LS.set(LAYOUT_KEY, l.dataset.layout); currentKey = null; route(); }
+      if (t) { LS.set(TILE_KEY, t.dataset.tile); currentKey = null; route(); }
+    });
+  }
+  // the compact layout: a tile per printer, the camera with the name, state, progress and time left over it
+  function wallView(el) {
+    const size = { s: 260, m: 360, l: 500 }[LS.get(TILE_KEY, 'm')] || 360;
+    el.innerHTML = `${layoutBarHTML()}${camRotHTML(true)}<div class="wall" style="--tile:${size}px">${store.order.map((id) => `<a class="wt" href="#/p/${esc(id)}" data-p="${esc(id)}">
+        <div class="cams" data-cam></div>
+        <div class="wt-top"><b class="ellipsis" data-k="name"></b><span class="pill" data-k="pill"></span></div>
+        <div class="wt-bot"><div class="wt-line"><b data-k="pct"></b><span class="ellipsis" data-k="txt"></span></div><div class="wt-bar"><i data-k="bar"></i></div></div></a>`).join('')}</div>`;
+    bindLayoutBar(el);
+    const parts = store.order.map((id) => { const sec = el.querySelector(`[data-p="${CSS.escape(id)}"]`); return { id, sec, cam: mountCamArea(sec.querySelector('[data-cam]'), id, { single: true }) }; });
+    const camrot = bindCamRot(el, { noAll: true });
+    return {
+      update() {
+        camrot.update(store.order.some((id) => store.printers[id] && camsOf(store.printers[id]).length > 1));
+        for (const { id, sec, cam } of parts) {
+          const p = store.printers[id]; if (!p) continue;
+          const k = (n) => sec.querySelector(`[data-k="${n}"]`), b = banner(p, units()), cd = countdown(p);
+          cam.update(p);
+          setHTML(k('name'), esc(p.name));
+          const pill = k('pill'); pill.textContent = b.stage; pill.style.backgroundImage = b.bg;
+          const active = ['printing', 'paused', 'preparing'].includes(p.stage), pct = Math.round((p.progress || 0) * 100), l = layers(p);
+          setHTML(k('pct'), active ? `${pct}%` : '');
+          const left = (p.time || {}).left, lt = left != null ? `${Math.floor(left / 3600)} h ${String(Math.round((left % 3600) / 60)).padStart(2, '0')} m left` : '';
+          setHTML(k('txt'), esc(active ? [lt, cd.finish || '', l.tot ? `layer ${l.cur}/${l.tot}` : ''].filter(Boolean).join(' · ') : b.primary));
+          k('bar').style.width = `${active ? pct : 0}%`; k('bar').style.background = b.glow || '#3b82f6';
+        }
+      },
+      keep: () => store.order.join('\n') === parts.map((x) => x.id).join('\n'),
+      unmount() { parts.forEach((x) => x.cam.unmount()); },
+    };
+  }
   function overviewView(el) {
-    el.innerHTML = `<div data-life></div>${camRotHTML(true)}<div class="ov">${store.order.map((id) => `<section class="card ovc" data-p="${esc(id)}">
+    if (LS.get(LAYOUT_KEY, 'cards') === 'wall') return wallView(el);
+    el.innerHTML = `${layoutBarHTML()}<div data-life></div>${camRotHTML(true)}<div class="ov">${store.order.map((id) => `<section class="card ovc" data-p="${esc(id)}">
         <a class="hdr" href="#/p/${esc(id)}" style="color:inherit;text-decoration:none"><span class="nm grow ellipsis" data-k="name"></span><span class="pill" data-k="pill"></span></a>
-        <div class="camera" data-cam></div>
+        <div class="cams" data-cam></div>
         <div data-k="progress"></div>
         <div class="mini"><div data-k="cd"></div><div class="grow" data-k="txt"></div></div>
         <div data-k="tools"></div>
       </section>`).join('')}</div>`;
     const parts = store.order.map((id) => {
       const sec = el.querySelector(`[data-p="${CSS.escape(id)}"]`);
-      return { id, sec, cam: mountCamera(sec.querySelector('[data-cam]'), id) };
+      return { id, sec, cam: mountCamArea(sec.querySelector('[data-cam]'), id) };
     });
+    bindLayoutBar(el);
     const camrot = bindCamRot(el);
     return {
       update() {
         setHTML(el.querySelector('[data-life]'), lifeHTML());
-        camrot.update(store.order.some((id) => store.printers[id] && store.printers[id].camera2));
+        camrot.update(store.order.some((id) => store.printers[id] && camsOf(store.printers[id]).length > 1));
         for (const { id, sec, cam } of parts) {
           const p = store.printers[id];
           if (!p) continue;

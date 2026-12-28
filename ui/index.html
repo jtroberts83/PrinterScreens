@@ -45,10 +45,10 @@
 <section class="card"><h2>Pages on the screens</h2><p>Screens rotate through these. Pages with nothing to show, such as a camera your printer doesn't have, are skipped.</p><div class="row" id="pages"></div><div class="msg" id="pagesMsg" role="status"></div></section>
 
 <section class="card"><h2 id="formTitle">Add a printer</h2>
-<p>Works with the Snapmaker U1 and other printers that run Klipper with Moonraker.</p>
+<p>Works with the Snapmaker U1 and other printers that run Klipper with Moonraker. Don't know the address? <a href="#/add">Find printers on my network</a>.</p>
 <form id="form"><div class="row">
 <label>Name shown on the screen<input id="name" maxlength="24" required placeholder="Printer 1"></label>
-<label>Printer IP address<input id="host" required placeholder="192.168.1.86" autocomplete="off"></label>
+<label>Printer IP address or name<input id="host" required placeholder="192.168.1.86" autocomplete="off" spellcheck="false"></label>
 <label style="flex:0 1 110px">Port<input id="port" type="number" min="1" max="65535" value="7125" required></label>
 <label>API key (only if your printer needs one)<input id="apiKey" type="password" autocomplete="off"></label></div>
 <div class="acts" style="margin-top:14px"><button class="go" id="saveBtn">Test and add</button><button type="button" id="cancelEdit" hidden>Cancel</button></div><div class="msg" id="formMsg" role="status"></div></form></section>
@@ -68,14 +68,18 @@
 </section>
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <dialog id="dlg" class="dlg"></dialog>
+  <script src="web-bridge.js"></script>
   <script src="monitor/icons.js"></script>
   <script src="monitor/derive.js"></script>
   <script src="monitor/ps-settings.js"></script>
   <script src="monitor/stats.js"></script>
+  <script src="monitor/ps-tune.js"></script>
+  <script src="monitor/ps-add.js"></script>
   <script src="monitor/monitor.js"></script>
   <script src="monitor/ps-update.js"></script>
   <script src="monitor/ps-help.js"></script>
   <script src="monitor/ps-zoom.js"></script>
   <script src="ui.js"></script>
+  <script src="ps-docker.js"></script>
 </body>
 </html>

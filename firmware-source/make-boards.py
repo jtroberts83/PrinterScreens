@@ -155,10 +155,46 @@ touchscreen:
 """
 
 
+# The ESP32-C6 that does the Wi-Fi leaves the factory with older firmware (ESP-Hosted 2.x) than ESPHome's driver needs
+# (3.x); then every scan comes back empty. The firmware carries the matching image and updates the C6 over SDIO.
+# Keep the version in step with the esp_hosted version in ESPHome's esp32_hosted component. Images and checksums:
+# https://esphome.github.io/esp-hosted-firmware/manifest/esp32c6.json
+C6_VERSION = "3.1.0"
+C6_SHA256 = "4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614"
+C6_UPDATE = f"""\
+# Wi-Fi chip (ESP32-C6) firmware, installed when the chip's own is a major version behind. Only after the screen is set
+# up: until then the app may restart the screen at any moment. At most 3 tries, so a failure can't become a restart loop.
+update:
+  - platform: esp32_hosted
+    id: radio_fw
+    name: Wi-Fi chip firmware
+    type: embedded
+    url: https://esphome.github.io/esp-hosted-firmware/v{C6_VERSION}/network_adapter_esp32c6.bin
+    sha256: {C6_SHA256}
+    on_update_available:
+      - if:
+          condition:
+            lambda: |-
+              int have = atoi(x.current_version.c_str());      // 0 = the chip didn't say
+              ESP_LOGI("radio", "Wi-Fi chip firmware %s, ours %s, tries %d", x.current_version.c_str(), x.latest_version.c_str(), id(radio_tries));
+              return have > 0 && have < atoi(x.latest_version.c_str()) && !id(cfg_ssid).empty() && id(radio_tries) < 3;
+          then:
+            - lambda: 'id(radio_tries)++; id(updating) = true;'      # shows "Updating... Don't unplug the screen"
+            - delay: 2500ms
+            - lambda: 'global_preferences->sync();'
+            - update.perform: radio_fw
+            - lambda: 'if (id(radio_fw).state == update::UPDATE_STATE_AVAILABLE) id(updating) = false;'   # failed; success restarts
+"""
+
+
 def guition_p4(model):
-    """Guition JC1060P470 (7" 1024x600 ESP32-P4 + C6). Same SDIO/LDO wiring as the Waveshare 7B."""
+    """Guition JC1060P470 (7" 1024x600 ESP32-P4 + C6). Same SDIO/LDO wiring as the Waveshare 7B.
+    Its USB-C port goes to the chip's built-in USB, not to the UART, so settings are taken there too (native_usb.h)."""
     hw = P4_7B.split('# "USB TO UART"')[0].replace("flash_size: 32MB", "flash_size: 16MB")
-    return hw + f"""uart:
+    hw = hw.replace("      enable_idf_experimental_features: true\n",
+                    "      enable_idf_experimental_features: true\n      include_builtin_idf_components:\n        - esp_driver_usb_serial_jtag\n", 1)
+    return hw + C6_UPDATE + f"""
+uart:
   id: usb
   tx_pin: GPIO37
   rx_pin: GPIO38
@@ -200,10 +236,7 @@ touchscreen:
     id: touch
     update_interval: 16ms
     reset_pin: GPIO22
-    interrupt_pin: GPIO21
-    transform:
-      swap_xy: true
-      mirror_y: true
+    interrupt_pin: GPIO21       # reports 1024 x 600 the same way round as the picture: no transform
 """
 
 
@@ -238,8 +271,10 @@ BOARDS = {
     "p4-7b": dict(w=1024, h=600, title='Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (1024x600)',
                   replace={"esp32", "psram", "logger", "uart"} | S3_DISPLAY, hw=P4_7B),
     "jc1060p470": dict(w=1024, h=600, title='Guition JC1060P470 7" (1024x600)',
+                       native_usb=True,
                        replace={"esp32", "psram", "logger", "uart"} | S3_DISPLAY, hw=guition_p4("JC1060P470")),
     "jc1060p470-v2": dict(w=1024, h=600, title='Guition JC1060P470 V2 7" (1024x600)',
+                          native_usb=True,
                           replace={"esp32", "psram", "logger", "uart"} | S3_DISPLAY, hw=guition_p4("JC1060P470-V2")),
 }
 
@@ -301,6 +336,10 @@ def make(bid, b, text):
                 body = re.sub(r"  platformio_options:\n(    .*\n)+", "", body)
             # each board builds in its own folder (they all share the device name); the 7B kept the default one
             body = body.replace("  name_add_mac_suffix: true\n", f"  name_add_mac_suffix: true\n  build_path: build/{'printer-screen' if bid == 'p4-7b' else bid}\n", 1)
+            if b.get("native_usb"):
+                body = body.replace("  project:\n", "  includes:\n    - native_usb.h\n  project:\n", 1)
+        elif name == "globals" and "radio_fw" in b["hw"]:
+            body = body.rstrip("\n") + "\n  - id: radio_tries          # times the Wi-Fi chip's update was started\n    type: int\n    restore_value: true\n    initial_value: \"0\"\n\n"
         elif name == "online_image" and (sx, sy) != (1, 1):
             body = re.sub(r"resize: (\d+)x(\d+)", lambda m: f"resize: {round(int(m.group(1)) * (sx if m.group(1) == '800' else sf))}x{round(int(m.group(2)) * (sy if m.group(1) == '800' else sf))}", body)
         elif name == "lvgl" and (sx, sy) != (1, 1):

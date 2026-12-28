@@ -23,16 +23,30 @@
           <label class="pmf grow" data-urlwrap><span>Camera address</span><input type="url" data-f="url" value="${esc(c.url || '')}" placeholder="http://192.168.1.50/webcam/?action=snapshot"></label>
           <label class="pmf"><span>Refresh (s)</span><input type="number" data-f="iv" min="0.25" max="10" step="0.25" value="${(c.intervalMs || 1000) / 1000}" style="width:80px"></label>
         </div>
+        <div class="pmrow-cam" data-camextra>
+          <label class="pmf" title="The camera shown first on this printer's page, on All printers and as Camera 1 on its screen"><span>Default camera</span><select data-f="main">${camChoices(p)}</select></label>
+          <label class="pmf grow"><span>Another camera’s address (optional)</span><input type="url" data-f="extra" value="${esc(c.extra || '')}" placeholder="http://192.168.1.60/webcam/?action=snapshot"></label>
+        </div>
+        ${(p.sources || []).length > 1 ? `<p class="muted small" style="margin:0">Cameras found on this printer: ${p.sources.map((x) => esc(x.name)).join(', ')}. A USB camera on paxx12’s U1 firmware is found by itself.</p>` : ''}
         <div class="pmrow-act">
           <button type="button" class="btn" data-detect>Find the camera</button>
           <button type="button" class="btn ghost" data-ka>Test the U1 camera wake-up</button>
           <span class="small pmstatus" data-status></span>
         </div></div>`;
     }
+    // the printer's cameras (found when it connects) to choose the default from
+    function camChoices(p) {
+      const c = p.camera || {}, list = (p.sources || []).slice();
+      if (!list.length) list.push({ key: 'builtin', name: c.mode === 'u1' ? 'Printer camera' : 'Main camera' });
+      if (c.extra && !list.some((x) => x.key === 'extra')) list.push({ key: 'extra', name: 'Extra camera' });
+      if (c.main && !list.some((x) => x.key === c.main)) list.push({ key: c.main, name: `${c.main.replace(/^webcam:/, '')} (not found right now)` });
+      return list.map((x) => `<option value="${esc(x.key)}" ${(c.main || list[0].key) === x.key ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    }
     function sync(r) {
       const m = r.querySelector('[data-f="mode"]').value;
       r.querySelector('[data-urlwrap]').hidden = !(m === 'snapshot' || m === 'mjpeg');
       r.querySelector('[data-ka]').hidden = m !== 'u1';
+      r.querySelector('[data-camextra]').hidden = m === 'off';
     }
     function render() {
       const a = S.alerts;
@@ -40,7 +54,7 @@
         <h2>Settings</h2>
         <section>
           <h3>Cameras</h3>
-          <p class="muted small">Printers are added, renamed and removed on the <a href="#/screens">Screens</a> tab. Each one's camera is found when it's added: a Snapmaker U1 uses its built-in camera, another Klipper printer the camera set up in Mainsail or Fluidd. Change it here if it picked the wrong one.</p>
+          <p class="muted small">Printers are added with <a href="#/add">Add printer</a>, and renamed or removed on the <a href="#/screens">Screens</a> tab. Each one's cameras are found by themselves: a Snapmaker U1 uses its built-in camera (plus a USB camera on paxx12's firmware), another Klipper printer the cameras set up in Mainsail or Fluidd. Pick the one to show first under Default camera.</p>
           ${S.printers.length ? S.printers.map(row).join('') : '<div class="card pmcard muted">No printers yet. Add one on the <a href="#/screens">Screens</a> tab.</div>'}
         </section>
         <section class="card pmcard">
@@ -67,6 +81,17 @@
           <label class="check" style="margin-top:10px"><input type="checkbox" id="pmAutoUpd"> Check automatically when the app starts and once a day</label>
           <p class="muted small" style="margin:0" id="pmUpdNote"></p>
         </section>
+        <section class="card pmcard" id="pmDiag">
+          <h3>Diagnostics</h3>
+          <label class="check"><input type="checkbox" id="pmVerbose"> Verbose logging (records every printer request, camera retry and screen visit)</label>
+          <div class="pmact" style="flex-wrap:wrap;gap:10px;margin-top:10px">
+            <button type="button" class="btn" id="pmLogCopy">Copy the log for a bug report</button>
+            <button type="button" class="btn ghost" id="pmLogSave">Save the log as a file</button>
+            <button type="button" class="btn ghost" id="pmLogOpen" hidden>Show the log file</button>
+            <span class="small pmstatus" id="pmLogMsg"></span>
+          </div>
+          <p class="muted small" style="margin:0">Turn verbose logging on, make the problem happen, then copy the log into your bug report. The copy is cleaned up first: API keys, screen keys, passwords and tokens are removed, your Windows user name and e-mail addresses are replaced, and home-network addresses are shortened (192.168.x.86). Turn it off again afterwards; it’s not needed day to day.</p>
+        </section>
         <section class="card pmcard">
           <h3>Help &amp; feedback</h3>
           <div class="pmact" style="flex-wrap:wrap;gap:10px">
@@ -80,7 +105,14 @@
         <div class="pmsave"><span class="grow small pmstatus" id="pmSaveMsg"></span><button type="button" class="btn primary" id="pmSave">Save settings</button></div>
       </div>`;
       $$('[data-row]').forEach(sync);
-      updates();
+      updates(); diag();
+    }
+    // Diagnostics saves on its own too (window.app: lib/core.js log-*)
+    const appApi = window.app;
+    const unwrap = async (pr) => { const r = await pr; if (r && r.ok === false) throw new Error(r.error); return r && Object.prototype.hasOwnProperty.call(r, 'value') ? r.value : r; };
+    async function diag() {
+      if (!appApi || !appApi.logSettings) { $('#pmDiag').hidden = true; return; }
+      try { const d = await unwrap(appApi.logSettings()); $('#pmVerbose').checked = !!d.verbose; $('#pmLogOpen').hidden = !appApi.openLog || window.PS_DOCKER; } catch { $('#pmDiag').hidden = true; }
     }
     // the Updates section saves on its own (not with the Save button)
     async function updates() {
@@ -97,15 +129,17 @@
       const cameras = {};
       for (const r of $$('[data-row]')) {
         cameras[r.dataset.row] = { mode: r.querySelector('[data-f="mode"]').value, url: r.querySelector('[data-f="url"]').value.trim(),
-          intervalMs: Math.round(Math.min(10, Math.max(0.25, Number(r.querySelector('[data-f="iv"]').value) || 1)) * 1000), keepalive: true };
+          intervalMs: Math.round(Math.min(10, Math.max(0.25, Number(r.querySelector('[data-f="iv"]').value) || 1)) * 1000), keepalive: true,
+          main: r.querySelector('[data-f="main"]').value, extra: r.querySelector('[data-f="extra"]').value.trim() };
       }
       const events = {}; for (const c of $$('[data-ev]')) events[c.dataset.ev] = c.checked;
       return { cameras, units: $('#pmUnits').value, snapshot_progress: Number($('#pmSnap').value), safe_bed_c: Number($('#pmSafe').value), alerts: { enabled: $('#pmAlerts').checked, events } };
     }
     const status = (q, text, kind = '') => { const s = typeof q === 'string' ? $(q) : q; if (s) { s.textContent = text; s.className = 'small pmstatus ' + kind; } };
 
-    el.addEventListener('input', (e) => { if (e.target.id === 'pmAutoUpd') return; dirty = true; status('#pmSaveMsg', 'Not saved yet.', 'warn'); });
+    el.addEventListener('input', (e) => { if (e.target.id === 'pmAutoUpd' || e.target.id === 'pmVerbose') return; dirty = true; status('#pmSaveMsg', 'Not saved yet.', 'warn'); });
     el.addEventListener('change', (e) => {
+      if (e.target.id === 'pmVerbose') { unwrap(appApi.setVerbose(e.target.checked)).then((on) => status('#pmLogMsg', on ? 'Verbose logging on.' : 'Verbose logging off.', 'good')).catch((x) => status('#pmLogMsg', x.message, 'bad')); return; }
       if (e.target.id === 'pmAutoUpd') { api.setAutoUpdate(e.target.checked).then(() => status('#pmUpdMsg', e.target.checked ? 'Automatic checks on.' : 'Automatic checks off.', 'good')).catch(() => {}); return; }
       dirty = true; status('#pmSaveMsg', 'Not saved yet.', 'warn');
       const r = e.target.closest('[data-row]'); if (r) sync(r);
@@ -142,13 +176,23 @@
         } catch (err) { status('#pmUpdMsg', `Couldn\u2019t check: ${err.message}`, 'bad'); }
         return;
       }
+      if (e.target.id === 'pmLogCopy' || e.target.id === 'pmLogSave') {
+        try {
+          const text = await unwrap(appApi.logTail(600));
+          if (e.target.id === 'pmLogCopy') { await navigator.clipboard.writeText(text); status('#pmLogMsg', 'Copied. Paste it into the bug report (Report a problem below).', 'good'); }
+          else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = `printer-screens-log-${new Date().toISOString().slice(0, 10)}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); status('#pmLogMsg', 'Saved.', 'good'); }
+        } catch (x) { status('#pmLogMsg', `Couldn’t get the log: ${x.message}`, 'bad'); }
+        return;
+      }
+      if (e.target.id === 'pmLogOpen') { appApi.openLog(); return; }
       if (e.target.id === 'pmSave') await save();
     });
     // after "Find the camera" redraws the page, the other rows keep what was typed
     function restore(keep, except) {
       for (const r of $$('[data-row]')) {
         const c = keep.cameras[r.dataset.row]; if (!c || r.dataset.row === except) continue;
-        r.querySelector('[data-f="mode"]').value = c.mode; r.querySelector('[data-f="url"]').value = c.url; r.querySelector('[data-f="iv"]').value = c.intervalMs / 1000; sync(r);
+        r.querySelector('[data-f="mode"]').value = c.mode; r.querySelector('[data-f="url"]').value = c.url; r.querySelector('[data-f="iv"]').value = c.intervalMs / 1000;
+        r.querySelector('[data-f="main"]').value = c.main; r.querySelector('[data-f="extra"]').value = c.extra; sync(r);
       }
     }
     async function save() {

@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { Connection } = require('./moonraker');
 const { Camera } = require('./camera');
+const { tuneScript, tuneInfo } = require('./tune');
 
 const ACTIVE = new Set(['printing', 'paused']);
 const RATE_WINDOW = { heater_bed: 120000 };
@@ -51,6 +52,27 @@ function secondCamera(webcams, { mode, url, port80Base }) {
   return { name, url: abs(w.snapshot_url) };
 }
 
+// Every camera a printer has, the chosen default first is up to the caller: its own camera (the U1's built-in one, or the
+// address set in Settings), each webcam in Moonraker's list (a USB camera on paxx12's U1 firmware, Mainsail / Fluidd
+// webcams) and one extra address typed in Settings. At most 4. [{ key, name, mode, url, fallback }]
+// The U1's built-in camera is also its first webcam ("case", /webcam/): listed once, with that webcam's snapshot as a
+// fallback for when monitor.jpg fails.
+function cameraSources(webcams, { mode, url, port80Base, extra }) {
+  if (mode === 'off') return [];
+  const abs = (u) => (/^https?:\/\//i.test(u || '') ? u : u ? `${port80Base}${u.startsWith('/') ? '' : '/'}${u}` : '');
+  const strip = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
+  const list = (webcams || []).filter((w) => w && w.enabled !== false && w.snapshot_url && !/^(none|iframe)$/i.test(w.service || ''));
+  const main = strip(url);
+  const same = mode === 'u1' ? list.findIndex((w) => /^\/?webcam\//i.test(w.snapshot_url) || /^case$/i.test(w.name || ''))
+    : list.findIndex((w) => main && (strip(abs(w.snapshot_url)) === main || strip(abs(w.stream_url)) === main));
+  const nice = (w) => (/^usb/i.test(w.name || '') ? 'USB camera' : String(w.name || 'Camera').slice(0, 40));
+  const out = [{ key: 'builtin', name: mode === 'u1' ? 'Printer camera' : same >= 0 ? nice(list[same]) : 'Main camera', mode: mode || 'u1', url: url || '',
+    fallback: mode === 'u1' && same >= 0 ? abs(list[same].snapshot_url) : '' }];
+  list.forEach((w, k) => { if (k !== same) out.push({ key: `webcam:${String(w.name || k).slice(0, 40)}`, name: nice(w), mode: 'snapshot', url: abs(w.snapshot_url) }); });
+  if (extra) out.push({ key: 'extra', name: 'Extra camera', mode: /snapshot|\.jpe?g(\?|$)/i.test(extra) ? 'snapshot' : /stream|mjpe?g/i.test(extra) ? 'mjpeg' : 'snapshot', url: extra });
+  return out.slice(0, 4);
+}
+
 class PrinterWatch extends EventEmitter {
   // printer: { id, name, url, apiKey, camera: { mode, url, intervalMs, keepalive }, enabled }
   // settings(): { safe_bed_c, snapshot_progress, preview_minutes, units, milestones: [1, 25, 50, 75] }
@@ -68,7 +90,8 @@ class PrinterWatch extends EventEmitter {
     // a second camera (a USB camera plugged into the printer), found in Moonraker's webcam list; pictures are only
     // fetched while someone is watching it
     this.port80Base = port80Base;
-    this.camera2 = null; this.camera2Name = '';
+    this.extras = [];            // the printer's other cameras: [{ key, name, camera }]
+    this.mainKey = 'builtin'; this.mainName = ''; this.sources = [];
     this.cameraFactory2 = cameraFactory ? (c) => cameraFactory({ ...printer, camera: c }) : null;
     this.hist = {}; this.rates = {};
     this.meta = {}; this.totals = {};
@@ -86,7 +109,15 @@ class PrinterWatch extends EventEmitter {
     this.conn.start(); this.camera.start();
     this.ticker = setInterval(() => this.tick(), 1000);
   }
-  stop() { clearInterval(this.ticker); this.conn.stop(); this.camera.stop(); if (this.camera2) this.camera2.stop(); }
+  stop() { clearInterval(this.ticker); this.conn.stop(); this.camera.stop(); for (const x of this.extras) x.camera.stop(); }
+  get camera2() { return this.extras[0] ? this.extras[0].camera : null; }
+  get camera2Name() { return this.extras[0] ? this.extras[0].name : ''; }
+  // camera n (1 = the default one) for the frame requests
+  cameraAt(n) { return n <= 1 ? this.camera : (this.extras[n - 2] || {}).camera || null; }
+  cameraList() {
+    const main = { index: 1, key: this.mainKey, name: this.mainName || 'Main camera', ...this.camera.info() };
+    return [main, ...this.extras.map((x, i) => ({ index: i + 2, key: x.key, name: x.name, ...x.camera.info() }))];
+  }
 
   // ------------------------------------------------------------ remembered job
   loadJob() {
@@ -182,6 +213,8 @@ class PrinterWatch extends EventEmitter {
       totals: this.totals, memory_pct: memPct, thumb: !!this.thumbFile, thumb_v: thumbV,
       preview_v: Math.round(this.previewTs / 1000), camera: this.camera.info(), safe_bed_c: this.safeBedC,
       camera2: this.camera2 ? { ...this.camera2.info(), name: this.camera2Name } : null,
+      cameras: this.cameraList(),
+      tune: this.conn.connected ? tuneInfo({ objects: this.conn.objects, status: this.s, limits: this.limits }) : null,
     };
   }
 
@@ -189,7 +222,7 @@ class PrinterWatch extends EventEmitter {
   onUpdate(changed) {
     this.trackRates();
     if (changed.has('_history') || (changed.has('_connection') && this.conn.connected)) this.refreshTotals();
-    if (changed.has('_connection') && this.conn.connected) this.findCameras().catch(() => {});
+    if (changed.has('_connection') && this.conn.connected) { this.findCameras().catch(() => {}); this.loadLimits().catch(() => {}); }
     this.watchJob().catch(e => this.log(`print monitor ${this.cfg.name}: ${e.message}`));
     this.emit('change');
   }
@@ -387,25 +420,46 @@ class PrinterWatch extends EventEmitter {
       this.meta = { _filename: fname };
     } finally { this.metaLoading = false; this.emit('change'); }
   }
-  // The printer's other camera: Moonraker's webcam list minus the one the main camera already shows
+  // The printer's cameras: Moonraker's webcam list plus its own camera; the one chosen in Settings is the default
   async findCameras() {
     const cam = this.cfg.camera || {};
-    if (this.cfg.enabled === false || cam.mode === 'off' || cam.second === false) return this.setCamera2(null);
+    if (this.cfg.enabled === false || cam.mode === 'off') { this.sources = []; return this.setExtras([]); }
     const r = await this.conn.call('server.webcams.list').catch(() => null);
-    const pick = secondCamera((r && r.webcams) || [], { mode: cam.mode || 'u1', url: cam.url || '', port80Base: this.port80Base });
-    this.setCamera2(pick);
+    const all = cameraSources((r && r.webcams) || [], { mode: cam.mode || 'u1', url: cam.url || '', port80Base: this.port80Base, extra: cam.extra || '' });
+    this.sources = all.map(({ key, name }) => ({ key, name }));
+    if (!all.length) return this.setExtras([]);
+    const want = all.find((s) => s.key === cam.main) || all[0];
+    this.setMain(want);
+    this.setExtras(cam.second === false ? [] : all.filter((s) => s !== want));
   }
-  setCamera2(pick) {
-    if (pick && this.camera2 && this.camera2.cfg.url === pick.url) { this.camera2Name = pick.name; return; }
-    if (this.camera2) { this.camera2.stop(); this.camera2 = null; this.camera2Name = ''; }
-    if (pick) {
-      const c = { mode: 'snapshot', url: pick.url, intervalMs: (this.cfg.camera || {}).intervalMs || 1000, keepalive: false };
-      this.camera2 = this.cameraFactory2 ? this.cameraFactory2(c) : new Camera({ port80Base: this.port80Base, ...c });
-      this.camera2Name = pick.name;
-      if (this.ticker) this.camera2.start();
-    }
+  setMain(src) {
+    this.mainName = src.name;
+    if (src.key === this.mainKey && (src.key === 'builtin' || (this.camera.cfg && this.camera.cfg.url === src.url))) { if (src.key === 'builtin' && this.camera.cfg) this.camera.cfg.fallback = src.fallback || ''; return; }
+    const c = src.key === 'builtin' ? { mode: src.mode, url: src.url, fallback: src.fallback || '', intervalMs: (this.cfg.camera || {}).intervalMs || 1000, keepalive: (this.cfg.camera || {}).keepalive !== false, apiKey: this.cfg.apiKey }
+      : { mode: src.mode, url: src.url, intervalMs: (this.cfg.camera || {}).intervalMs || 1000, keepalive: false };
+    const old = this.camera;
+    this.camera = this.cameraFactory2 ? this.cameraFactory2(c) : new Camera({ port80Base: this.port80Base, ...c });
+    this.camera.forced = old.forced; this.mainKey = src.key;
+    old.stop(); if (this.ticker) this.camera.start();
     this.emit('change');
   }
+  // keeps cameras whose address didn't change, so a reconnect doesn't restart them
+  setExtras(list) {
+    const keep = new Map(this.extras.map((x) => [x.camera.cfg.url, x])), next = [];
+    for (const s of list) {
+      const have = keep.get(s.url);
+      if (have) { keep.delete(s.url); next.push({ ...have, key: s.key, name: s.name }); continue; }
+      const c = { mode: s.mode, url: s.url, intervalMs: (this.cfg.camera || {}).intervalMs || 1000, keepalive: false };
+      const camera = this.cameraFactory2 ? this.cameraFactory2(c) : new Camera({ port80Base: this.port80Base, ...c });
+      if (this.ticker) camera.start();
+      next.push({ key: s.key, name: s.name, camera });
+    }
+    for (const x of keep.values()) x.camera.stop();
+    this.extras = next;
+    this.emit('change');
+  }
+  // (older tests and callers) the second camera only
+  setCamera2(pick) { this.setExtras(pick ? [{ key: 'webcam:' + pick.name, name: pick.name, mode: 'snapshot', url: pick.url }] : []); }
   async refreshTotals() {
     try { const r = await this.conn.call('server.history.totals'); this.totals = (r && r.job_totals) || {}; this.emit('change'); } catch { /* older Moonraker */ }
   }
@@ -464,6 +518,22 @@ class PrinterWatch extends EventEmitter {
     this.previewTs = Date.now();
   }
 
+  // the heaters' highest allowed temperatures, from the printer's own config (read once per connection)
+  async loadLimits() {
+    const r = await this.conn.call('printer.objects.query', { objects: { configfile: ['settings'] } });
+    const set = (((r || {}).status || {}).configfile || {}).settings || {}, out = {};
+    for (const [k, v] of Object.entries(set)) if (v && typeof v.max_temp === 'number' && /^(extruder\d*|heater_bed|heater_generic .+)$/.test(k)) out[k] = v.max_temp;
+    this.limits = out;
+  }
+  // speed, flow, fans, temperatures, pause at a layer (monitor/tune.js); the page always asks the user first
+  async tune(change) {
+    if (!this.conn.connected || this.conn.klippyState !== 'ready') throw new Error('The printer isn’t connected and ready.');
+    const script = tuneScript(change, { objects: this.conn.objects, status: this.s, limits: this.limits, state: this.state });
+    this.log(`print monitor ${this.cfg.name}: ${script} (asked for in the Print Monitor)`);
+    await this.conn.call('printer.gcode.script', { script }, 30000);
+    return { script };
+  }
+
   // ------------------------------------------------------------ controls (always behind a confirmation in the window)
   async control(action) {
     const method = { pause: 'printer.print.pause', resume: 'printer.print.resume', cancel: 'printer.print.cancel' }[action];
@@ -476,4 +546,4 @@ class PrinterWatch extends EventEmitter {
   }
 }
 
-module.exports = { PrinterWatch, safeName, jobTitle, cToF, secondCamera };
+module.exports = { PrinterWatch, safeName, jobTitle, cToF, secondCamera, cameraSources };
