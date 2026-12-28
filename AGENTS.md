@@ -134,6 +134,15 @@ Code: `ui/ui.src.js` `run()`, `ui/serial.mjs`, `lib/core.js` handler `screen-set
 | `GET fw/<key>.bin` | OTA update (the key is in the path because the updater can't send headers) |
 | `POST action/pause` · `resume` · `cancel` | Print actions from the screen's buttons, confirmed on the screen |
 
+**Several printers on one screen** (`printer.group = { ids, view }`, `groupOf()` in `lib/server.js` ⇄ `firmware-source/overview.h`):
+- `state` then also has `multi` (view and a short list of printers) and `me` (whose state this is). `?p=<printer id>` on
+  `state`, `detail`, the pictures and `action/…` picks one of the group; any other id gets a 404.
+- `GET wall.jpg`: the first camera of each printer in one JPEG (`lib/wall.js`, joined in a worker). `cells()` there and
+  `place_()` in `overview.h` must give the same places.
+- **Actions must name the printer.** With a group, `action/…` without `?p=` is refused (409). The firmware sends the printer
+  whose state is on the home page (`shown`, kept in `ask_for` while the question is open), and turns the buttons off when
+  another printer is opened until its state has arrived. Keep it that way: the wrong printer must never be paused.
+
 **Screens the app connects to** (`lib/screen-link.js` ⇄ `firmware-source/reverse_link.h`; Guition JC1060P470 only so far):
 - For printers with `screenLink` and `screenHost`, the app keeps 4 connections waiting on the screen's TCP port 47866.
   Setup gives the screen the server address `http://127.0.0.1:47867`: its own relay, which puts each of its normal HTTP

@@ -10503,7 +10503,7 @@ any other hardware connected to IOs.`);
         await window.app.updateScreen(r.id);
         refresh();
       } }));
-      a.append(el("button", "View screen", { onclick: () => window.app.openVirtual(r.id) }), el("button", "Set up a screen", { onclick: () => openSetup(r) }), el("button", "Edit", { onclick: () => startEdit(r) }), el("button", "Remove", { className: "bad", onclick: async () => {
+      a.append(el("button", "View screen", { onclick: () => window.app.openVirtual(r.id) }), el("button", "Set up a screen", { onclick: () => openSetup(r) }), el("button", "Printers on it", { title: "Show several printers on this screen", onclick: () => openGroup(r) }), el("button", "Edit", { onclick: () => startEdit(r) }), el("button", "Remove", { className: "bad", onclick: async () => {
         if (busy) return;
         if (confirm(`Remove ${r.name}? Its screen will stop working until you set it up again.`)) {
           await window.app.removePrinter(r.id);
@@ -10652,6 +10652,39 @@ any other hardware connected to IOs.`);
       say(m, x.message, "err");
     } finally {
       b.disabled = false;
+    }
+  };
+  var groupFor = null;
+  function openGroup(r) {
+    const s = last, p = s && s.printers.find((x) => x.id === r.id);
+    if (!p) return;
+    groupFor = r.id;
+    const g = p.group || { ids: s.printers.slice(0, 4).map((x) => x.id), view: "" };
+    $("groupTitle").textContent = `Printers on the screen of ${p.name}`;
+    $("groupView").value = g.view;
+    say($("groupMsg"), "");
+    $("groupList").replaceChildren(...s.printers.map((x) => {
+      const l = el("label", "", { className: "check" });
+      l.append(el("input", "", { type: "checkbox", value: x.id, checked: g.ids.includes(x.id) }), x.name);
+      return l;
+    }));
+    $("groupView").onchange();
+    $("group").hidden = false;
+    $("group").scrollIntoView({ behavior: "smooth" });
+  }
+  $("groupView").onchange = () => {
+    $("groupList").hidden = !$("groupView").value;
+  };
+  $("groupClose").onclick = () => {
+    $("group").hidden = true;
+  };
+  $("groupSave").onclick = async () => {
+    try {
+      await ask(window.app.setScreenGroup(groupFor, [...$("groupList").querySelectorAll("input:checked")].map((x) => x.value), $("groupView").value));
+      say($("groupMsg"), `Saved. The screen changes within a few seconds. If it doesn't, its firmware is older: install it again with "Set up a screen".`, "good");
+      refresh();
+    } catch (x) {
+      say($("groupMsg"), x.message, "err");
     }
   };
   function openSetup(p) {

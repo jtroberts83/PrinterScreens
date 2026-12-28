@@ -26,7 +26,8 @@ If Windows has an old firewall rule for Printer Screens (port 47865), you can re
 - Both sides first prove that they know the screen's key, without sending it. A connection that can't is closed.
 - After that it is plain HTTP in both modes, and the screen's requests carry its key. Someone who can record the traffic
   between the computer and the screen could read it, so use a network you trust with that.
-- A screen's key only gives access to that printer's status and pictures, its Pause, Resume and Cancel buttons, and the
+- A screen's key gives access to every printer you put on that screen.
+- For those printers, it only gives access to the status and pictures, the Pause, Resume and Cancel buttons, and the
   screen's own updates.
 
 ## The screen says "Waiting for computer"
