@@ -102,7 +102,7 @@
 <g stroke="#e2e8f0"><path d="M31 769H1369M31 807H1369M31 845H1369M31 883H1369"/></g>
 <g class="c">
 <text x="46" y="756">Screen</text><text x="270" y="756">Printer Screens</text><text x="480" y="756">TCP 47865</text><text x="690" y="756">Default mode. Not needed when the app connects to every screen.</text>
-<text x="46" y="794">Printer Screens</text><text x="270" y="794">Screen</text><text x="480" y="794">TCP 47866</text><text x="690" y="794">“This computer connects to the screen” is on (Guition JC1060P470 only for now).</text>
+<text x="46" y="794">Printer Screens</text><text x="270" y="794">Screen</text><text x="480" y="794">TCP 47866</text><text x="690" y="794">“This computer connects to the screen” is on (Guition ESP32-P4 screens only for now).</text>
 <text x="46" y="832">Printer Screens</text><text x="270" y="832">Printer</text><text x="480" y="832">TCP 7125 and 80</text><text x="690" y="832">Always. 7125 for status and control, 80 for most cameras. Extra cameras use the port in their address.</text>
 <text x="46" y="870">Printer Screens</text><text x="270" y="870">Local network</text><text x="480" y="870">UDP 5353 (mDNS)</text><text x="690" y="870">Only for printers added by a .local name. It doesn't cross networks: use an IP address there.</text>
 <text x="46" y="908">Web browser</text><text x="270" y="908">Printer Screens</text><text x="480" y="908">TCP 8080</text><text x="690" y="908">Docker version only.</text>

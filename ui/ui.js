@@ -10773,7 +10773,7 @@ any other hardware connected to IOs.`);
     busy = true;
     for (const b of ["install", "wifiOnly", "closeSetup", "rescan"]) $(b).disabled = true;
     try {
-      if ($("linkOn").checked && flash && !/^jc1060p470/.test($("board").value)) throw new Error("Connecting to the screen from this computer only works with the Guition JC1060P470 for now.");
+      if ($("linkOn").checked && flash && !(boards.find((x) => x.id === $("board").value) || {}).link) throw new Error("Connecting to the screen from this computer only works with the Guition ESP32-P4 screens for now.");
       await saveLink(id);
       const setup = await ask(window.app.screenSetup(id));
       say(m, "Choose the screen's USB port.");

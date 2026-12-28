@@ -143,7 +143,7 @@ Code: `ui/ui.src.js` `run()`, `ui/serial.mjs`, `lib/core.js` handler `screen-set
   whose state is on the home page (`shown`, kept in `ask_for` while the question is open), and turns the buttons off when
   another printer is opened until its state has arrived. Keep it that way: the wrong printer must never be paused.
 
-**Screens the app connects to** (`lib/screen-link.js` ⇄ `firmware-source/reverse_link.h`; Guition JC1060P470 only so far):
+**Screens the app connects to** (`lib/screen-link.js` ⇄ `firmware-source/reverse_link.h`; Guition ESP32-P4 boards only so far, `link: true` in `boards.js`):
 - For printers with `screenLink` and `screenHost`, the app keeps 4 connections waiting on the screen's TCP port 47866.
   Setup gives the screen the server address `http://127.0.0.1:47867`: its own relay, which puts each of its normal HTTP
   requests on a waiting connection and keeps it for the next one. The app hands that socket to `ScreenServer.serve()`, so the API above is the same.
@@ -163,12 +163,13 @@ Code: `ui/ui.src.js` `run()`, `ui/serial.mjs`, `lib/core.js` handler `screen-set
 
 | id | Board | Chip | Size |
 | --- | --- | --- | --- |
-| crowpanel5 | Elecrow CrowPanel 5.0" (the only board tested on real hardware so far) | S3 | 800×480 |
+| crowpanel5 | Elecrow CrowPanel 5.0" (tested by the author) | S3 | 800×480 |
 | sunton-8048s050 | Sunton/Guition ESP32-8048S050 5" | S3 | 800×480 |
 | sunton-8048s070 | Sunton/Guition ESP32-8048S070 7" | S3 | 800×480 |
 | ws-s3-4.3 / ws-s3-7 | Waveshare ESP32-S3-Touch-LCD-4.3 / -7 (use the UART port) | S3 | 800×480 |
 | ws-s3-5b | Waveshare ESP32-S3-Touch-LCD-5B | S3 | 1024×600 |
-| jc1060p470 / -v2 | Guition JC1060P470 7" (P4 + C6 for Wi-Fi) | P4 | 1024×600 |
+| jc1060p470 / -v2 | Guition JC1060P470 7" (P4 + C6 for Wi-Fi); -v2 tested on a board labelled V3 | P4 | 1024×600 |
+| jc8012p4a1-v3 | Guition JC8012P4A1 V3 10.1" (P4 rev3 + C6); 800×1280 panel turned by LVGL (`rotation` in `BOARDS`), GSL3680 touch; tested | P4 | 1280×800 |
 | p4-7b | Waveshare ESP32-P4-WIFI6-Touch-LCD-7B | P4 | 1024×600 |
 
 **`make-boards.py`** reads `printer-screen.yaml` and, for each board, replaces the hardware sections

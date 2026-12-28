@@ -112,8 +112,8 @@ class Grid {
 
   void place_() {
     this->placed_ = count;
-    lv_display_t *disp = lv_obj_get_display(this->parent_);
-    const int W = lv_display_get_horizontal_resolution(disp), H = lv_display_get_vertical_resolution(disp);
+    lv_obj_update_layout(this->parent_);                 // its size, so it is right on a turned screen too
+    const int W = lv_obj_get_width(this->parent_), H = lv_obj_get_height(this->parent_);
     const int cols = count > 1 ? 2 : 1, rows = count > 2 ? 2 : 1;
     const int w = (W - GAP * (cols - 1)) / cols, h = (H - GAP * (rows - 1)) / rows;
     for (int i = 0; i < MAX; i++) {

@@ -16,7 +16,7 @@ test('Guition P4 screens also take their settings on the chip’s built-in USB p
   const dir = path.join(__dirname, '..', 'firmware-source');
   for (const f of fs.readdirSync(dir).filter((x) => /^printer-screen.*\.yaml$/.test(x))) {
     const y = fs.readFileSync(path.join(dir, f), 'utf8');
-    assert.equal(/^ +- native_usb\.h$/m.test(y), f.includes('jc1060p470'), f);
+    assert.equal(/^ +- native_usb\.h$/m.test(y), /jc1060p470|jc8012p4a1/.test(f), f);
   }
 });
 
@@ -25,7 +25,7 @@ test('Guition P4 firmware updates an old radio chip once the screen is set up, a
   for (const f of fs.readdirSync(dir).filter((x) => /^printer-screen.*\.yaml$/.test(x))) {
     const y = fs.readFileSync(path.join(dir, f), 'utf8');
     const block = (/^update:\r?\n(?:[ #].*\r?\n|\r?\n)+/m.exec(y) || [''])[0];
-    assert.equal(!!block, f.includes('jc1060p470'), f);
+    assert.equal(!!block, /jc1060p470|jc8012p4a1/.test(f), f);
     if (!block) continue;
     assert.match(block, /type: embedded/); assert.match(block, /sha256: [0-9a-f]{64}/);
     assert.match(block, /cfg_ssid/, 'not while the app is still sending settings (that restarts the screen)');
