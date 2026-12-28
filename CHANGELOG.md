@@ -21,6 +21,13 @@ The app's update window shows the sections newer than the version you have.
 - **Setting up a screen restarts it properly after installing.** ESP32-P4 screens (Guition JC1060P470, Waveshare 7B) are
   restarted from the inside, whatever the board's wiring; other boards get several restart methods, and if the screen
   still doesn't answer you're asked to press its RESET button or replug it, and setup carries on by itself.
+- **Guition JC1060P470 screens can be set up over their own USB-C port.** That port is the ESP32-P4's built-in USB, but the
+  firmware only took its settings on the separate UART, so setup never got an answer. The app then kept reopening the
+  port, and each time that restarted the screen: it looked like a reboot loop. The firmware now answers on both, and the
+  app keeps the port open while it waits.
+- **Guition JC1060P470: Wi-Fi works with the Wi-Fi chip's factory firmware.** Boards come with older firmware on their
+  ESP32-C6 than the screen needs, and then find no networks at all. The screen now updates that chip by itself (about 15
+  seconds, "Updating... Don't unplug the screen") right after it is set up.
 - **Diagnostics** in Settings: **verbose logging**, and **Copy the log for a bug report**. Logs and anything put in a bug
   report are cleaned first: API keys, screen keys, passwords and tokens removed, Windows user name and e-mail replaced,
   home-network addresses shortened.

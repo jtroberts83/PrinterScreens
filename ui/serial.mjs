@@ -21,8 +21,13 @@ export async function sendSettings(port, cfg, { tick = 150, onStep = () => {}, l
   const until = Date.now() + manualMs;
   while (Date.now() < until) {
     const p = await samePort(port, info);
-    if (p) { port = p; const r = await session(port, { name: 'after a manual restart', signals: [], tries: 3 }, cfg, tick, log); if (r === 'done') return; }
-    else await pause(1000);
+    if (!p) { await pause(1000); continue; }
+    // Keep the port open for the whole wait: opening and closing a chip's built-in USB port restarts it, which looks like a
+    // reboot loop. Unplugging ends the session ('gone'), and the next round picks up the new port.
+    port = p;
+    const r = await session(port, { name: 'after a manual restart', signals: [], tries: Math.max(1, Math.ceil((until - Date.now()) / (20 * tick))) }, cfg, tick, log);
+    if (r === 'done') return;
+    if (r === 'gone') await pause(1000);
   }
   throw new Error("The screen didn't answer. Press its RESET (RST) button, or unplug it, wait a few seconds and plug it back in, then choose \"Only change Wi-Fi settings\". Make sure you pick the screen's port (often named CH340 or USB Serial).");
 }

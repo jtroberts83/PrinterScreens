@@ -112,6 +112,9 @@ Code: `ui/ui.src.js` `run()`, `ui/serial.mjs`, `lib/core.js` handler `screen-set
   - On boards with two USB-C ports (Waveshare), use the **UART** port. `boards.js` has a `port` hint for these.
   - The ESP32-S3's native USB (USB-Serial-JTAG, GPIO19/20) can flash firmware, but it **will never** carry
     `PSHELLO`/`PSCFG`.
+  - **Guition JC1060P470 (P4):** its USB-C port is the chip's built-in USB. `native_usb.h` (added by `make-boards.py` when a
+    board has `native_usb=True`) makes the firmware take `PSHELLO`/`PSCFG` there as well as on the UART.
+  - Opening or closing a chip's built-in USB port restarts the chip. Reopening it in a loop looks like a reboot loop.
   - So "flashing works but the screen never answers" usually means the wrong port, or a board whose USB goes to the
     native USB rather than UART0.
 - The settings are stored in `globals` that keep their values across restarts (`cfg_ssid`, `cfg_pass`, `cfg_url`,
@@ -193,6 +196,7 @@ port at 115200 in any serial terminal and type `PSHELLO` + Enter. A working firm
 | Flash OK, then "The screen didn't answer" | §4: the restart didn't happen (press RST), the wrong USB port (UART vs native USB), or the board's UART isn't GPIO43/44. Test by hand with `PSHELLO` |
 | `PSERR …` | Firmware rejected the settings: the SSID must be ≤32 bytes, the password ≤64 bytes, the URL must start with `http://` and be ≤90 chars (`printer-screen.yaml` around the `PSCFG` parser) |
 | Screen says "Connecting to Wi-Fi" | Wrong SSID or password, or a 5 GHz-only network (the ESP32 is 2.4 GHz only) |
+| Guition P4: "No networks found", log says `major version mismatch` | The ESP32-C6's own firmware is older than the `esp_hosted` version in ESPHome. `C6_UPDATE` in `make-boards.py` updates it after setup (at most 3 tries, `radio_tries`). When ESPHome is upgraded, move `C6_VERSION` and `C6_SHA256` along |
 | Screen says "Waiting for computer" | The PC firewall is blocking port 47865 (the app offers "Allow screens to connect"), or the PC's IP changed (re-send the settings) |
 | Black screen / garbled picture / touch dead | The display or touch section for that board in `make-boards.py` (pins, `invert_colors`, `color_order`, `pclk_frequency`, GT911 address 0x5D/0x14, reset pin) |
 | Camera "HTTP 500" / unavailable | `monitor/camera.js` (3 failures before an error, fallback snapshot) and `lib/moonraker.js` `camera()` |
