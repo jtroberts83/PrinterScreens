@@ -10659,7 +10659,7 @@ any other hardware connected to IOs.`);
     const s = last, p = s && s.printers.find((x) => x.id === r.id);
     if (!p) return;
     groupFor = r.id;
-    const g = p.group || { ids: s.printers.slice(0, 4).map((x) => x.id), view: "" };
+    const g = p.group || { ids: [p.id, ...s.printers.filter((x) => x.id !== p.id).map((x) => x.id)].slice(0, 4), view: "" };
     $("groupTitle").textContent = `Printers on the screen of ${p.name}`;
     $("groupView").value = g.view;
     say($("groupMsg"), "");
@@ -10773,9 +10773,10 @@ any other hardware connected to IOs.`);
     busy = true;
     for (const b of ["install", "wifiOnly", "closeSetup", "rescan"]) $(b).disabled = true;
     try {
-      if ($("linkOn").checked && flash && !(boards.find((x) => x.id === $("board").value) || {}).link) throw new Error("Connecting to the screen from this computer only works with the Guition ESP32-P4 screens for now.");
-      await saveLink(id);
-      const setup = await ask(window.app.screenSetup(id));
+      const link = $("linkOn").checked, linkHost = $("linkHost").value.trim();
+      if (link && !(boards.find((x) => x.id === $("board").value) || {}).link) throw new Error('Connecting to the screen from this computer only works with the Guition ESP32-P4 screens for now. Choose the screen type above, or untick "This computer connects to the screen".');
+      if (link && linkHost && !/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(linkHost)) throw new Error("Enter the screen\u2019s address as it shows it, for example 192.168.40.20.");
+      const setup = await ask(window.app.screenSetup(id, link));
       say(m, "Choose the screen's USB port.");
       let port;
       try {
@@ -10828,6 +10829,7 @@ any other hardware connected to IOs.`);
       await sendSettings(port, { ssid, pass, ...setup }, { log: trace, onStep: (s) => {
         if (s === "manual") say(m, "Almost done: press the screen's RESET (RST) button once, or unplug it and plug it back in. Setup carries on by itself.", "warn");
       } });
+      await saveLink(id);
       say(m, "Settings saved. Waiting for the screen to connect over Wi-Fi...");
       const since = Date.now(), linked = $("linkOn").checked;
       if (linked && !$("linkHost").value.trim()) {

@@ -14,7 +14,7 @@
 #   POST <url>/screen/<id>/action/...  pause / resume / cancel (after a confirmation)
 
 substitutions:
-  fw_version: "0.2.3"
+  fw_version: "0.3.0"
   board_id: ws-s3-7
 
 esphome:

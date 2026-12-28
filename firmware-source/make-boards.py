@@ -363,6 +363,9 @@ def make(bid, b, text):
                 body = body.replace("  project:\n", "    - native_usb.h\n    - reverse_link.h\n  project:\n", 1)
         elif name == "globals" and "radio_fw" in b["hw"]:
             body = body.rstrip("\n") + "\n  - id: radio_tries          # times the Wi-Fi chip's update was started\n    type: int\n    restore_value: true\n    initial_value: \"0\"\n\n"
+        elif name == "script" and "radio_fw" in b["hw"]:
+            # new settings (also after installing again) give the Wi-Fi chip's update 3 more tries
+            body = body.replace("      - lambda: 'global_preferences->sync();'", "      - lambda: 'id(radio_tries) = 0; global_preferences->sync();'", 1)
         elif name == "online_image" and (sx, sy) != (1, 1):
             body = re.sub(r"resize: (\d+)x(\d+)", lambda m: f"resize: {round(int(m.group(1)) * (sx if m.group(1) == '800' else sf))}x{round(int(m.group(2)) * (sy if m.group(1) == '800' else sf))}", body)
         elif name == "lvgl" and (sx, sy) != (1, 1):
