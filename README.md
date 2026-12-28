@@ -230,6 +230,7 @@ See [SECURITY.md](SECURITY.md) to report a security problem.
 
 ## 👩‍💻 For developers
 
+- **Using an AI coding agent** (Claude Code, Codex, Gemini CLI…)? Point it at [AGENTS.md](AGENTS.md): it maps the code, the screen setup handshake, the firmware build and a troubleshooting table.
 - `lib/moonraker.js` reads the printer for the screens. `lib/server.js` answers the screens. `ui/ui.src.js` is the Screens tab and the USB installer (`ui/ui.js` is its bundle).
 - `monitor/` and `ui/monitor/` are the Print Monitor (from AI 3D Print Advisor Studio, same author); `lib/monitor-host.js` feeds it the printer list.
   `ui/monitor/ps-settings.js` and `ui/monitor/stats.js` are this app's Settings and Stats tabs.
