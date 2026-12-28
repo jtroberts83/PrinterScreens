@@ -10314,74 +10314,122 @@ any other hardware connected to IOs.`);
   init_rom();
 
   // ui/serial.mjs
-  var sendSettings = (() => {
-// Sends the settings line to a screen over USB and waits for its answer.
-// The screen only answers once it has restarted into the new firmware. Boards wire their reset differently, so several
-// ways are tried in turn: pulse the reset line (RTS), release both lines (boards whose wiring is the other way round),
-// leave the lines alone. If none works, the person is asked to press the screen's RESET button or unplug it and plug it
-// back in, and setup carries on by itself as soon as the screen answers (also on its new port after a re-plug).
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const WAYS = [
-  { name: 'reset line pulsed', signals: [[{ dataTerminalReady: false, requestToSend: true }, 150], [{ dataTerminalReady: false, requestToSend: false }, 0]], tries: 6 },
-  { name: 'both lines released', signals: [[{ dataTerminalReady: true, requestToSend: true }, 0]], tries: 3 },
-  { name: 'lines left alone', signals: [], tries: 2 },
-];
-async function sendSettings(port, cfg, { tick = 150, onStep = () => {}, log = () => {}, manualMs = 120000 } = {}) {
-  const info = port.getInfo ? port.getInfo() : {};
-  for (const way of WAYS) {
-    const r = await session(port, way, cfg, tick, log);
-    if (r === 'done') return;
-    if (r === 'gone') break;   // unplugged: wait for it below
-  }
-  // last resort: the person restarts the screen; it may come back as a new port after a re-plug
-  onStep('manual'); log('asking for a manual restart');
-  const until = Date.now() + manualMs;
-  while (Date.now() < until) {
-    const p = await samePort(port, info);
-    if (p) { port = p; const r = await session(port, { name: 'after a manual restart', signals: [], tries: 3 }, cfg, tick, log); if (r === 'done') return; }
-    else await pause(1000);
-  }
-  throw new Error("The screen didn't answer. Press its RESET (RST) button, or unplug it, wait a few seconds and plug it back in, then choose \"Only change Wi-Fi settings\". Make sure you pick the screen's port (often named CH340 or USB Serial).");
-}
-
-// the screen's port: the same one, or the one with the same USB ids after it was unplugged and plugged back in
-async function samePort(port, info) {
-  if (!navigator.serial || !navigator.serial.getPorts) return port;
-  const list = await navigator.serial.getPorts().catch(() => []);
-  if (list.includes(port)) return port;
-  return list.find((p) => { const i = p.getInfo ? p.getInfo() : {}; return info.usbVendorId && i.usbVendorId === info.usbVendorId && i.usbProductId === info.usbProductId; }) || null;
-}
-
-// one try: open the port, restart the screen one way, say hello until it answers, send the settings. 'done' | 'no' | 'gone'
-async function session(port, way, cfg, tick, log) {
-  try { await port.open({ baudRate: 115200, bufferSize: 16384 }); } catch (e) { log(`${way.name}: can't open the port (${e.message})`); return 'gone'; }
-  const enc = new TextEncoder(), dec = new TextDecoder(); let text = '', open = true, reader = null, gone = false;
-  // A restarting screen puts noise on the line. The browser reports that as an error and ends the
-  // current reader, so a new one has to take over or every later answer is missed.
-  const pump = (async () => {
-    while (open && port.readable) {
-      reader = port.readable.getReader();
-      try { while (open) { const { value, done } = await reader.read(); if (done) break; text = (text + dec.decode(value, { stream: true })).slice(-4000); } } catch { /* noise, or unplugged */ } finally { reader.releaseLock(); reader = null; }
-      await pause(10);
+  var pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  var WAYS = [
+    { name: "reset line pulsed", signals: [[{ dataTerminalReady: false, requestToSend: true }, 150], [{ dataTerminalReady: false, requestToSend: false }, 0]], tries: 6 },
+    { name: "both lines released", signals: [[{ dataTerminalReady: true, requestToSend: true }, 0]], tries: 3 },
+    { name: "lines left alone", signals: [], tries: 2 }
+  ];
+  async function sendSettings(port, cfg, { tick = 150, onStep = () => {
+  }, log = () => {
+  }, manualMs = 12e4 } = {}) {
+    const info = port.getInfo ? port.getInfo() : {};
+    for (const way of WAYS) {
+      const r = await session(port, way, cfg, tick, log);
+      if (r === "done") return;
+      if (r === "gone") break;
     }
-    if (open) gone = true;
-  })();
-  const send = async (s) => { const w = port.writable && port.writable.getWriter(); if (!w) { gone = true; throw new Error('The screen was unplugged.'); } try { await w.write(enc.encode(s)); } finally { w.releaseLock(); } };
-  const until = async (re, line, times) => { for (let i = 0; i < times && !gone; i++) { await send(line).catch(() => {}); for (let k = 0; k < 20 && !gone; k++) { await pause(tick); const m = re.exec(text); if (m) return m; } } return null; };
-  try {
-    for (const [sig, ms] of way.signals) { await port.setSignals(sig).catch(() => {}); if (ms) await pause(ms); }
-    if (!await until(/PSREADY/, '\nPSHELLO\n', way.tries)) { log(`${way.name}: no answer${gone ? ' (unplugged)' : ''}`); return gone ? 'gone' : 'no'; }
-    log(`${way.name}: the screen answered`);
-    text = '';
-    const m = await until(/PSOK|PSERR [^\r\n]*/, 'PSCFG ' + JSON.stringify(cfg) + '\n', 3);
-    if (!m) throw new Error("The screen didn't confirm its settings. Try \"Only change Wi-Fi settings\".");
-    if (m[0] !== 'PSOK') throw new Error('The screen refused the settings: ' + m[0].slice(6));
-    return 'done';
-  } finally { open = false; if (reader) await reader.cancel().catch(() => {}); await pump; await port.close().catch(() => {}); }
-}
-
-  return sendSettings;
-  })();
+    onStep("manual");
+    log("asking for a manual restart");
+    const until = Date.now() + manualMs;
+    while (Date.now() < until) {
+      const p = await samePort(port, info);
+      if (!p) {
+        await pause(1e3);
+        continue;
+      }
+      port = p;
+      const r = await session(port, { name: "after a manual restart", signals: [], tries: Math.max(1, Math.ceil((until - Date.now()) / (20 * tick))) }, cfg, tick, log);
+      if (r === "done") return;
+      if (r === "gone") await pause(1e3);
+    }
+    throw new Error(`The screen didn't answer. Press its RESET (RST) button, or unplug it, wait a few seconds and plug it back in, then choose "Only change Wi-Fi settings". Make sure you pick the screen's port (often named CH340 or USB Serial).`);
+  }
+  async function samePort(port, info) {
+    if (!navigator.serial || !navigator.serial.getPorts) return port;
+    const list = await navigator.serial.getPorts().catch(() => []);
+    if (list.includes(port)) return port;
+    return list.find((p) => {
+      const i = p.getInfo ? p.getInfo() : {};
+      return info.usbVendorId && i.usbVendorId === info.usbVendorId && i.usbProductId === info.usbProductId;
+    }) || null;
+  }
+  async function session(port, way, cfg, tick, log) {
+    try {
+      await port.open({ baudRate: 115200, bufferSize: 16384 });
+    } catch (e) {
+      log(`${way.name}: can't open the port (${e.message})`);
+      return "gone";
+    }
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    let text = "", open = true, reader = null, gone = false;
+    const pump = (async () => {
+      while (open && port.readable) {
+        reader = port.readable.getReader();
+        try {
+          while (open) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            text = (text + dec.decode(value, { stream: true })).slice(-4e3);
+          }
+        } catch {
+        } finally {
+          reader.releaseLock();
+          reader = null;
+        }
+        await pause(10);
+      }
+      if (open) gone = true;
+    })();
+    const send = async (s) => {
+      const w = port.writable && port.writable.getWriter();
+      if (!w) {
+        gone = true;
+        throw new Error("The screen was unplugged.");
+      }
+      try {
+        await w.write(enc.encode(s));
+      } finally {
+        w.releaseLock();
+      }
+    };
+    const until = async (re, line, times) => {
+      for (let i = 0; i < times && !gone; i++) {
+        await send(line).catch(() => {
+        });
+        for (let k = 0; k < 20 && !gone; k++) {
+          await pause(tick);
+          const m = re.exec(text);
+          if (m) return m;
+        }
+      }
+      return null;
+    };
+    try {
+      for (const [sig, ms] of way.signals) {
+        await port.setSignals(sig).catch(() => {
+        });
+        if (ms) await pause(ms);
+      }
+      if (!await until(/PSREADY/, "\nPSHELLO\n", way.tries)) {
+        log(`${way.name}: no answer${gone ? " (unplugged)" : ""}`);
+        return gone ? "gone" : "no";
+      }
+      log(`${way.name}: the screen answered`);
+      text = "";
+      const m = await until(/PSOK|PSERR [^\r\n]*/, "PSCFG " + JSON.stringify(cfg) + "\n", 3);
+      if (!m) throw new Error(`The screen didn't confirm its settings. Try "Only change Wi-Fi settings".`);
+      if (m[0] !== "PSOK") throw new Error("The screen refused the settings: " + m[0].slice(6));
+      return "done";
+    } finally {
+      open = false;
+      if (reader) await reader.cancel().catch(() => {
+      });
+      await pump;
+      await port.close().catch(() => {
+      });
+    }
+  }
 
   // ui/ui.src.js
   var $ = (id) => document.getElementById(id);
@@ -10394,22 +10442,36 @@ async function session(port, way, cfg, tick, log) {
     if (!r.ok) throw new Error(r.error);
     return r.value;
   };
-  var wait2 = (ms) => new Promise((r) => setTimeout(r, ms));
+  var wait = (ms) => new Promise((r) => setTimeout(r, ms));
   var target = null;
-  // install steps go to the app's log (lib/log.js: only with verbose logging on; errors always)
-  const trace = (t, level = 'debug') => { try { if (window.app.logClient) window.app.logClient(level, 'screen setup: ' + t); } catch { /* an older app */ } };
   var busy = false;
+  var trace = (t, level = "debug") => {
+    try {
+      if (window.app.logClient) window.app.logClient(level, "screen setup: " + t);
+    } catch {
+    }
+  };
   var el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
   var drawn = "";
-  let boards = [];
+  var boards = [];
   function showBoards(list) {
-    if (!list || JSON.stringify(list) === JSON.stringify(boards)) return; boards = list; const sel = $('board'), was = sel.value || localStorage.getItem('board') || '';
-    sel.replaceChildren(...boards.map((b) => { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name + (b.tested ? '' : ' (untested)'); return o; }));
-    if (boards.some((b) => b.id === was)) sel.value = was; boardNote();
+    if (!list || JSON.stringify(list) === JSON.stringify(boards)) return;
+    boards = list;
+    const sel = $("board"), was = sel.value || localStorage.getItem("board") || "";
+    sel.replaceChildren(...boards.map((b) => {
+      const o = document.createElement("option");
+      o.value = b.id;
+      o.textContent = b.name + (b.tested ? "" : " (untested)");
+      return o;
+    }));
+    if (boards.some((b) => b.id === was)) sel.value = was;
+    boardNote();
   }
   function boardNote() {
-    const b = boards.find((x) => x.id === $('board').value); if (!b) return; localStorage.setItem('board', b.id);
-    $('modelWarn').textContent = `Installing replaces everything on the screen.${b.port ? ` Plug the USB cable into ${b.port}.` : ''}${b.tested ? '' : " This screen type hasn't been tried on a real screen yet: if the picture or touch is wrong, please use Feedback → Report a problem (top right)."}`;
+    const b = boards.find((x) => x.id === $("board").value);
+    if (!b) return;
+    localStorage.setItem("board", b.id);
+    $("modelWarn").textContent = `Installing replaces everything on the screen.${b.port ? ` Plug the USB cable into ${b.port}.` : ""}${b.tested ? "" : " This screen type hasn't been tried on a real screen yet: if the picture or touch is wrong, please use Feedback \u2192 Report a problem (top right)."}`;
   }
   async function refresh() {
     let s;
@@ -10558,7 +10620,6 @@ async function session(port, way, cfg, tick, log) {
       }
     } catch (x) {
       say(m, x.message, "err");
-      trace(x.message, "error");
     } finally {
       b.disabled = false;
     }
@@ -10574,7 +10635,10 @@ async function session(port, way, cfg, tick, log) {
     $("setup").scrollIntoView({ behavior: "smooth" });
     loadWifi();
   }
-  window.addEventListener('ps-open-setup', (e) => { const d = e.detail || {}; if (d.id) openSetup({ id: d.id, name: d.name || 'this printer' }); });
+  window.addEventListener("ps-open-setup", (e) => {
+    const d = e.detail || {};
+    if (d.id) openSetup({ id: d.id, name: d.name || "this printer" });
+  });
   $("closeSetup").onclick = () => {
     if (!busy) {
       $("pass").value = "";
@@ -10674,25 +10738,31 @@ async function session(port, way, cfg, tick, log) {
           await loader.writeFlash({ fileArray: [{ data, address: 0 }], flashSize: "keep", flashMode: "keep", flashFreq: "keep", eraseAll: false, compress: true, reportProgress: (_i, w, t) => {
             bar.value = w / t * 100;
           } });
-          // restart into the new firmware: an ESP32-P4 from the inside (its watchdog), which works whatever the board's reset
-          // wiring; other chips with the reset line (sendSettings tries more ways if the screen still doesn't answer)
           let restarted = false;
-          if (loader.chip && typeof loader.chip.watchdogReset === 'function' && /P4/i.test(board.chip)) {
-            try { await loader.chip.watchdogReset(loader); restarted = true; trace('restarted with the watchdog'); } catch (e) { trace('watchdog restart failed: ' + e.message); }
+          if (loader.chip && typeof loader.chip.watchdogReset === "function" && /P4/i.test(board.chip)) {
+            try {
+              await loader.chip.watchdogReset(loader);
+              restarted = true;
+              trace("restarted with the watchdog");
+            } catch (e) {
+              trace("watchdog restart failed: " + e.message);
+            }
           }
-          if (!restarted) await loader.after('hard_reset');
+          if (!restarted) await loader.after("hard_reset");
         } finally {
           await transport.disconnect().catch(() => {
           });
         }
-        await wait2(1500);
+        await wait(1500);
       }
       say(m, "Sending the settings...");
-      await sendSettings(port, { ssid, pass, ...setup }, { log: trace, onStep: (s) => { if (s === 'manual') say(m, "Almost done: press the screen's RESET (RST) button once, or unplug it and plug it back in. Setup carries on by itself.", 'warn'); } });
+      await sendSettings(port, { ssid, pass, ...setup }, { log: trace, onStep: (s) => {
+        if (s === "manual") say(m, "Almost done: press the screen's RESET (RST) button once, or unplug it and plug it back in. Setup carries on by itself.", "warn");
+      } });
       say(m, "Settings saved. Waiting for the screen to connect over Wi-Fi...");
       const since = Date.now();
       while (Date.now() - since < 6e4) {
-        await wait2(2e3);
+        await wait(2e3);
         const s = await ask(window.app.state());
         const p = s.printers.find((x) => x.id === id);
         if (p && p.screenSeen > since) {
@@ -10704,6 +10774,7 @@ async function session(port, way, cfg, tick, log) {
       throw new Error(`The screen is set up but hasn't connected yet. Read what it says: if it says "Connecting to Wi-Fi", check the name and password. If it says "Waiting for computer", allow Printer Screens through your firewall on private networks.`);
     } catch (x) {
       say(m, x.message, "err");
+      trace(x.message, "error");
     } finally {
       bar.hidden = true;
       $("ports").hidden = true;

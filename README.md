@@ -59,7 +59,9 @@ Choose your screen in the app when you set it up. Each screen gets firmware made
   They should work, but nobody has confirmed it yet. If yours works (or doesn't), please
   [report it](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml) and say which screen you have.
 - **Waveshare boards with two USB ports:** plug into the port labelled **UART** or **USB TO UART**.
-- **Guition JC1060P470:** look at the label on the back. If it says **V2**, choose the V2 entry.
+- **Guition JC1060P470:** look at the label on the back. If it says **V2** or **V3**, choose the V2 entry. Use the USB-C port that
+  Windows shows as a USB serial device. The first time it is set up, the screen updates its Wi-Fi chip: leave it plugged in while it
+  says "Updating...".
 - **Not supported:** tiny ESP32-C3 / C6 screens (about 1.5"-2"). They don't have the memory (PSRAM) for the pages and camera pictures.
 
 Have a different ESP32 touchscreen? **[Request it here](https://github.com/jtroberts83/PrinterScreens/issues/new?template=screen_request.yml)**: the form asks for everything needed to add it.
@@ -194,7 +196,7 @@ on the Screens tab. Click it; the screen updates itself over Wi-Fi in a minute o
 | The port is listed but won't open | Close other programs that use it (Arduino IDE, Cura, slicers with USB printing), then try again. |
 | "Could not start the installer on that port" | Hold the **BOOT** button on the screen, click **Install** again, and let go once installing starts. |
 | The screen says **Connecting to Wi-Fi** | The Wi-Fi name or password is wrong, or the network is 5 GHz only. Click **Set up a screen** and use **Only change Wi-Fi settings**. |
-| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. |
+| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. If the screen is on a separate network (guest or IoT Wi-Fi), the router must let it reach the PC on port 47865. |
 | "That device is a ..., but the ... has an ..." | The wrong **Screen type** is chosen. Pick the one that matches your screen. Nothing was changed. |
 | The picture or touch is wrong on an untested screen | Please [report a problem](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml) with your exact screen model and a photo. |
 | Test and add fails | Check the IP address in your browser first (`http://<ip>`), and that the port is 7125. Use **Find printers on my network** on the Add printer page. |
