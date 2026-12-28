@@ -75,7 +75,7 @@ docker run -d --name printer-screens --restart unless-stopped --network host \
 | Port | Used by |
 | --- | --- |
 | 8080 (TCP) | The web page: Print Monitor, Settings and the Screens tab. |
-| 47865 (TCP) | The screens. They ask it for printer status about once a second, and for camera pictures. |
+| 47865 (TCP) | The screens. They ask it for printer status about once a second, and for camera pictures. Not needed for screens the app connects to: see [Network](network.md). |
 
 ## Networking
 

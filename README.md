@@ -196,7 +196,7 @@ on the Screens tab. Click it; the screen updates itself over Wi-Fi in a minute o
 | The port is listed but won't open | Close other programs that use it (Arduino IDE, Cura, slicers with USB printing), then try again. |
 | "Could not start the installer on that port" | Hold the **BOOT** button on the screen, click **Install** again, and let go once installing starts. |
 | The screen says **Connecting to Wi-Fi** | The Wi-Fi name or password is wrong, or the network is 5 GHz only. Click **Set up a screen** and use **Only change Wi-Fi settings**. |
-| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. If the screen is on a separate network (guest or IoT Wi-Fi), the router must let it reach the PC on port 47865. |
+| The screen says **Waiting for computer** | The PC is off, the app isn't running, or Windows Firewall is blocking it. Click **Allow screens to connect** in the app. If the screen is on a separate network (guest or IoT Wi-Fi), the router must let it reach the PC on port 47865. On a Guition JC1060P470 you can turn it around: tick **This computer connects to the screen** in its setup, and let the PC reach the screen on TCP port 47866. |
 | "That device is a ..., but the ... has an ..." | The wrong **Screen type** is chosen. Pick the one that matches your screen. Nothing was changed. |
 | The picture or touch is wrong on an untested screen | Please [report a problem](https://github.com/jtroberts83/PrinterScreens/issues/new?template=bug_report.yml) with your exact screen model and a photo. |
 | Test and add fails | Check the IP address in your browser first (`http://<ip>`), and that the port is 7125. Use **Find printers on my network** on the Add printer page. |
@@ -219,6 +219,14 @@ with your app version already filled in:
 - 🖥️ **[Request a screen](https://github.com/jtroberts83/PrinterScreens/issues/new?template=screen_request.yml)** that isn't supported yet
 - 💡 **[Suggest a feature](https://github.com/jtroberts83/PrinterScreens/issues/new?template=feature_request.yml)**
 - ❓ **[Ask a question](https://github.com/jtroberts83/PrinterScreens/issues/new?template=question.yml)**
+
+---
+
+## 🌐 Network and firewall
+
+[![Who connects to whom, and on which ports](docs/images/network-paths.svg)](docs/network.md)
+
+Screens or printers on a separate network (IoT, guest, VLAN)? See [Network: who connects to whom](docs/network.md).
 
 ---
 

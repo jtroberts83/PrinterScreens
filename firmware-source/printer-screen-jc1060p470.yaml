@@ -15,13 +15,16 @@
 
 substitutions:
   fw_version: "0.2.3"
+  board_id: jc1060p470
 
 esphome:
   name: printer-screen
   name_add_mac_suffix: true
   build_path: build/jc1060p470
   includes:
+    - <esp_chip_info.h>
     - native_usb.h
+    - reverse_link.h
   project:
     name: jtroberts83.printer-screens
     version: ${fw_version}
@@ -46,6 +49,9 @@ esp32:
       enable_idf_experimental_features: true
       include_builtin_idf_components:
         - esp_driver_usb_serial_jtag
+    sdkconfig_options:              # reverse_link.h holds several connections at once
+      CONFIG_LWIP_MAX_SOCKETS: "32"
+      CONFIG_LWIP_MAX_ACTIVE_TCP: "40"
 
 psram:
   speed: 200MHz
@@ -540,6 +546,10 @@ interval:
   - interval: 1s
     then:
       - lambda: |-
+          #ifdef PS_REVERSE_LINK
+          const bool linked = id(cfg_url) == reverse_link::URL;      // the computer connects to this screen (reverse_link.h)
+          if (linked && id(net).is_connected()) reverse_link::start(id(cfg_id), id(cfg_key));
+          #endif
           bool lost = id(stamp) == 0 || millis() - id(stamp) > 10000 || id(updating);
           if (lost) {
             if (id(cur) != 0) id(go_home).execute();
@@ -547,7 +557,34 @@ interval:
                 ? "Not set up yet\n\nPlug this screen into your computer\nand open Printer Screens"
                 : !id(net).is_connected() ? "Connecting to Wi-Fi...\n\nIf this stays here, run setup again\nand check the Wi-Fi name and password"
                 : "Waiting for computer\n\nCheck that Printer Screens is running";
+            #ifdef PS_REVERSE_LINK
+            char wait_msg[140];
+            if (linked && !id(updating) && id(net).is_connected()) {
+              char ip[network::IP_ADDRESS_BUFFER_SIZE] = "";
+              for (auto &a : id(net).get_ip_addresses()) if (a.is_ip4()) { a.str_to(ip); break; }
+              snprintf(wait_msg, sizeof(wait_msg), "Waiting for computer\n\nPrinter Screens connects to this screen at\n%s", ip);
+              msg = wait_msg;
+            }
+            #endif
             if (strcmp(lv_label_get_text(id(lost_lbl)), msg) != 0) lv_label_set_text(id(lost_lbl), msg);
+            // Details for finding out what's wrong. Never the Wi-Fi password or the screen's key.
+            char mac[MAC_ADDRESS_PRETTY_BUFFER_SIZE], built[Application::BUILD_TIME_STR_SIZE], ip[network::IP_ADDRESS_BUFFER_SIZE] = "none yet", sig[16] = "", info[480];
+            const bool online = id(net).is_connected();
+            if (online) {
+              for (auto &a : id(net).get_ip_addresses()) if (a.is_ip4()) { a.str_to(ip); break; }
+              snprintf(sig, sizeof(sig), " (%d dBm)", (int) id(net).wifi_rssi());
+            }
+            App.get_build_time_string(built);
+            esp_chip_info_t chip; esp_chip_info(&chip);
+            std::string radio, app = id(cfg_url).empty() ? "not set up" : id(cfg_url);
+            if (linked) app = "connects to this screen on port 47866";
+            radio = ", Wi-Fi chip firmware " + id(radio_fw).update_info.current_version;
+            uint32_t up = millis() / 1000;
+            snprintf(info, sizeof(info), "Address: %s     Wi-Fi: %s%s\nApp: %s\nModel: ${board_id}     Firmware: ${fw_version}, built %s\nChip: %s rev %d.%d%s     MAC: %s     Up: %u:%02u:%02u",
+                     ip, id(cfg_ssid).empty() ? "not set up" : id(cfg_ssid).c_str(), sig, app.c_str(), built,
+                     CONFIG_IDF_TARGET, chip.revision / 100, chip.revision % 100, radio.c_str(), get_mac_address_pretty_into_buffer(mac),
+                     (unsigned) (up / 3600), (unsigned) (up / 60 % 60), (unsigned) (up % 60));
+            if (strcmp(lv_label_get_text(id(info_lbl)), info) != 0) lv_label_set_text(id(info_lbl), info);
             lv_obj_remove_flag(id(lost_box), LV_OBJ_FLAG_HIDDEN);
             if (id(pending) != 0) id(ask_close).execute();
             id(since) = millis();
@@ -958,6 +995,14 @@ lvgl:
                   text_align: CENTER
                   text_font: montserrat_36
                   text_color: 0xFFFFFF
+              - label:
+                  align: BOTTOM_MID
+                  id: info_lbl
+                  y: -8
+                  text: ""
+                  text_align: CENTER
+                  text_font: montserrat_18
+                  text_color: 0x8B98A5
         # "Are you sure?" box; covers the page so nothing behind it can be tapped
         - obj:
             id: ask_box

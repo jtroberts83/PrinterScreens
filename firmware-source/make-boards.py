@@ -192,7 +192,9 @@ def guition_p4(model):
     Its USB-C port goes to the chip's built-in USB, not to the UART, so settings are taken there too (native_usb.h)."""
     hw = P4_7B.split('# "USB TO UART"')[0].replace("flash_size: 32MB", "flash_size: 16MB")
     hw = hw.replace("      enable_idf_experimental_features: true\n",
-                    "      enable_idf_experimental_features: true\n      include_builtin_idf_components:\n        - esp_driver_usb_serial_jtag\n", 1)
+                    "      enable_idf_experimental_features: true\n      include_builtin_idf_components:\n        - esp_driver_usb_serial_jtag\n"
+                    "    sdkconfig_options:              # reverse_link.h holds several connections at once\n"
+                    "      CONFIG_LWIP_MAX_SOCKETS: \"32\"\n      CONFIG_LWIP_MAX_ACTIVE_TCP: \"40\"\n", 1)
     return hw + C6_UPDATE + f"""
 uart:
   id: usb
@@ -337,7 +339,7 @@ def make(bid, b, text):
             # each board builds in its own folder (they all share the device name); the 7B kept the default one
             body = body.replace("  name_add_mac_suffix: true\n", f"  name_add_mac_suffix: true\n  build_path: build/{'printer-screen' if bid == 'p4-7b' else bid}\n", 1)
             if b.get("native_usb"):
-                body = body.replace("  project:\n", "  includes:\n    - native_usb.h\n  project:\n", 1)
+                body = body.replace("  project:\n", "    - native_usb.h\n    - reverse_link.h\n  project:\n", 1)
         elif name == "globals" and "radio_fw" in b["hw"]:
             body = body.rstrip("\n") + "\n  - id: radio_tries          # times the Wi-Fi chip's update was started\n    type: int\n    restore_value: true\n    initial_value: \"0\"\n\n"
         elif name == "online_image" and (sx, sy) != (1, 1):
@@ -346,6 +348,12 @@ def make(bid, b, text):
             body = scale_lvgl(body)
         out.append(body)
     doc = "".join(out) + "".join(tail)
+    if doc.count("  board_id: crowpanel5 ") != 1 or doc.count("// @board-details\n") != 1:
+        sys.exit("printer-screen.yaml needs one board_id line and one @board-details line")
+    doc = re.sub(r"  board_id: crowpanel5 .*", f"  board_id: {bid}", doc)
+    if b.get("native_usb"):
+        doc = doc.replace("// @board-details\n", 'if (linked) app = "connects to this screen on port 47866";\n'
+                          '            radio = ", Wi-Fi chip firmware " + id(radio_fw).update_info.current_version;\n')
     if doc.count("X-Screen-Version: ${fw_version}") != 1:
         sys.exit("expected exactly one X-Screen-Version header in printer-screen.yaml")
     doc = re.sub(r"^(\s+)X-Screen-Version: \$\{fw_version\}\n", lambda m: m.group(0) + f"{m.group(1)}X-Screen-Model: {bid}\n", doc, flags=re.M)
