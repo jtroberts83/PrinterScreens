@@ -17,7 +17,7 @@
   "devDependencies": {
     "@electron/packager": "^20.3.1",
     "@fontsource/montserrat": "^5.3.1",
-    "electron": "^45.8.2",
+    "electron": "^45.8.3",
     "esbuild": "^0.28.2",
     "esptool-js": "^0.7.1"
   }
